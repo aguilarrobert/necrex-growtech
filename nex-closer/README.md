@@ -32,6 +32,7 @@ La forma de los datos (leads, personas, etapas con probabilidad, orígenes, acti
 
 Para el servidor completo, crea `.dev.vars` (no se sube) y corre `npm run dev`:
 
+    CORREO_INICIAL="admin@nexcra.local"
     CLAVE_INICIAL="una-clave-de-prueba"
     CLAVE_CIFRADO="otra-clave"
     WHATSAPP_VERIFY_TOKEN="verifica-prueba"
@@ -42,13 +43,22 @@ Con el servidor recién creado: `node pruebas/servidor.mjs http://localhost:8787
 
 ## Publicar
 
-1. En `wrangler.jsonc`, cambia `CORREO_INICIAL` por el correo con el que entrará el primer administrador.
-2. Guarda los secretos con `npx wrangler secret put NOMBRE`:
-   - `CLAVE_INICIAL`: contraseña del primer administrador. Cambiarla sirve para recuperar el acceso.
-   - `CLAVE_CIFRADO`: texto largo al azar que protege las claves de WhatsApp. Si se pierde, hay que volver a conectar los números.
-   - `WHATSAPP_APP_SECRET`: el "App secret" de la aplicación de Meta.
-   - `WHATSAPP_VERIFY_TOKEN`: texto que inventas y repites en la configuración del webhook.
-3. `npx wrangler deploy`.
+Se publica desde el panel de Cloudflare, conectado a este repositorio. No hace falta instalar nada ni compartir claves.
+
+1. En Cloudflare: Workers & Pages, Create application, GitHub, y elegir este repositorio.
+2. Nombre del proyecto: `nex-closer` (debe ser igual al de `wrangler.jsonc`). Root directory: `nex-closer`. Build command: vacío. Deploy command: `npx wrangler deploy`.
+3. Al terminar, en Settings, Variables and Secrets, agregar como tipo Secret:
+   - `CORREO_INICIAL`: correo del primer administrador.
+   - `CLAVE_INICIAL`: su contraseña. Cambiarla sirve para recuperar el acceso.
+   - Para WhatsApp, `CLAVE_CIFRADO`: texto largo al azar que protege las claves de los números. Si se pierde, hay que volver a conectarlos.
+   - Para WhatsApp, `WHATSAPP_APP_SECRET`: el "App secret" de la aplicación de Meta.
+   - Para WhatsApp, `WHATSAPP_VERIFY_TOKEN`: texto inventado que se repite en la configuración del webhook.
+
+Cada cambio que se sube a la rama conectada se publica solo. Antes de tener clientes reales conviene separar una rama de pruebas y otra de producción.
+
+### Cambiar de dominio
+
+Los datos pertenecen a la cuenta de Cloudflare y al proyecto, no al dominio. Al agregar otro dominio se conservan; solo hay que entrar de nuevo y actualizar la dirección del webhook en Meta. Pasar el proyecto a otra cuenta de Cloudflare sí deja los datos atrás: habría que copiarlos, y esa herramienta no existe todavía.
 
 ## Conectar WhatsApp
 

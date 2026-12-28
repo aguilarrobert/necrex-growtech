@@ -27,7 +27,7 @@ export class Central extends DurableObject{
     /* se anota antes de verificar, para que intentos simultáneos no se salten el límite */
     this.anota(kU);this.anota(kI);this.anota(kG);
     const primero=String(this.env.CORREO_INICIAL||'').toLowerCase(),sem=this.env.CLAVE_INICIAL||'';let u=this.uno('SELECT * FROM usuarios WHERE correo=?',correo),bien=false;
-    if(correo===primero&&!u&&!sem)return{error:'sinActivar'};
+    if((!primero||!sem)&&!this.uno('SELECT 1 x FROM usuarios'))return{error:'sinActivar'};
     if(correo===primero&&sem&&(!u||!u.semilla||!(await verificar(sem,u.semilla)))){
       /* primera vez, o cambiaron el secreto CLAVE_INICIAL para recuperar el acceso */
       bien=await mismoTexto(clave,sem);if(bien){await this.estrena(primero,sem);u=this.uno('SELECT * FROM usuarios WHERE correo=?',correo)}

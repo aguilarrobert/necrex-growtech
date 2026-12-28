@@ -15,9 +15,8 @@
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Central", "Empresa"] }],
   // Las claves NO van aquí. Se guardan como secretos de Cloudflare (ver README):
-  // CLAVE_INICIAL, CLAVE_CIFRADO, WHATSAPP_VERIFY_TOKEN, WHATSAPP_APP_SECRET
+  // CORREO_INICIAL, CLAVE_INICIAL, CLAVE_CIFRADO, WHATSAPP_VERIFY_TOKEN, WHATSAPP_APP_SECRET
   "vars": {
-    "CORREO_INICIAL": "admin@nexcra.local",
     "NOMBRE_INICIAL": "Robert Aguilar",
     "EMPRESA_INICIAL": "Fly & Explore",
     "PLANTILLA_INICIAL": "viajes",
