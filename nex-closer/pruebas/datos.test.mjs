@@ -60,3 +60,22 @@ test('ajustes: no deja etapas sin salida ni borra una con leads',()=>{
   const r=atender(sql,ADMIN,'PUT','ajustes',{etapas:[E[0],{nombre:'Visita',prob:40,tipo:'abierta'},...E.slice(2)]},T);assert.deepEqual(r.etapas.map(e=>e.nombre).slice(0,3),['Nuevo','Visita','Interesado']);
 });
 test('borrar un lead quita también sus datos personales si era el único',()=>{const sql=base(),a=nuevo(sql,ADMIN,{persona:{nombre:'Ana',telefono:'99990000'}});D.borrar(sql,ADMIN,a);assert.equal(sql('SELECT COUNT(*) n FROM personas')[0].n,0)});
+const con=(yo,montos)=>({...yo,montos}),claves=(x,k)=>[...JSON.stringify(x).matchAll(new RegExp(`"${k}":([^,}]+)`,'g'))].map(m=>m[1]);
+test('montos: todos, solo los propios o ninguno',()=>{
+  const sql=base(),G=etapa(sql,'Ganado'),a=nuevo(sql,ANA,{valor:100});D.cambiar(sql,ANA,a,{etapa:G},T);const b=nuevo(sql,LUIS,{valor:40});D.cambiar(sql,LUIS,b,{etapa:G},T);nuevo(sql,ANA,{valor:30});
+  const m=(x)=>atender(sql,con(ANA,x),'GET','metricas/30',null,T).ahora;assert.equal(m('todos').vendido,14000);assert.equal(m('propios').vendido,10000);assert.equal(m('ninguno').vendido,null);assert.equal(m('ninguno').ganados,1);
+  const N=con(ANA,'ninguno');for(const r of['inicio','metricas/30','metricas/91','leads','leads/'+a]){const x=atender(sql,N,'GET',r,null,T);for(const k of['valor','vendido','esperado'])assert.ok(claves(x,k).every(v=>v==='null'),r+' '+k)}
+  falla(()=>D.cambiar(sql,N,a,{valor:5},T),'permiso');falla(()=>nuevo(sql,N,{valor:5}),'permiso');assert.ok(nuevo(sql,N));
+  assert.equal(D.lista(sql,con(ANA,'todos')).some(l=>l.id===b),false);   // ver el total no abre los leads ajenos
+});
+test('a un cliente asignado solo le escribe su asesor',()=>{
+  const sql=base(),tel='50499990000',llega=(wa,t=T)=>D.recibir(sql,{wa,de:'cliente',telefono:tel,nombre:'Karla',tipo:'text',texto:'Hola '+wa,creado:t},t),env=(yo,id)=>D.porEnviar(sql,yo,id,{texto:'Hola'},T);
+  llega('c1');const id=D.lista(sql,ADMIN)[0].id;env(ANA,id);assert.equal(D.detalle(sql,ANA,id,T).lead.responsable,2);          // contestar lo deja a su nombre
+  falla(()=>env(LUIS,id),'noExiste');falla(()=>env(ADMIN,id),'chatAjeno');assert.equal(D.detalle(sql,ADMIN,id,T).mensajes.length,1);assert.equal(D.detalle(sql,ADMIN,id,T).chat.escribir,false);
+  falla(()=>nuevo(sql,LUIS,{persona:{nombre:'Karla',telefono:tel}}),'clienteAjeno');                                             // ni creando otro lead con el mismo teléfono
+  const libre=nuevo(sql,ADMIN,{persona:{nombre:'Karla',telefono:tel},responsable:null});assert.equal(D.detalle(sql,LUIS,libre,T).mensajes.length,0);assert.equal(D.lista(sql,LUIS)[0].ultimoTexto,null);
+  falla(()=>env(LUIS,libre),'chatAjeno');falla(()=>D.cambiar(sql,LUIS,libre,{responsable:3},T),'clienteAjeno');falla(()=>D.cambiar(sql,LUIS,libre,{persona:{telefono:'99991111'}},T),'clienteAjeno');falla(()=>D.tomar(sql,LUIS,libre,T),'permiso');
+  D.cambiar(sql,ANA,id,{etapa:etapa(sql,'Ganado')},T);D.borrar(sql,ADMIN,libre);llega('c2');const otro=D.lista(sql,ADMIN).find(l=>l.id!==id);assert.equal(otro.responsable,2);   // el que vuelve le llega a su asesor
+  D.tomar(sql,ADMIN,otro.id,T);assert.ok(env(ADMIN,otro.id));assert.equal(D.detalle(sql,ADMIN,id,T).lead.responsable,2);falla(()=>env(ANA,id),'chatAjeno');assert.equal(D.detalle(sql,ANA,id,T).mensajes.length,0);   // la venta cerrada sigue siendo de Ana
+  D.cambiar(sql,ADMIN,otro.id,{responsable:3},T);assert.ok(env(LUIS,otro.id));falla(()=>env(ADMIN,otro.id),'chatAjeno');
+});

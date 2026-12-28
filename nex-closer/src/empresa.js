@@ -9,6 +9,6 @@ export class Empresa extends DurableObject{
   preparar(plantilla){this.ctx.storage.transactionSync(()=>D.iniciar(this.sql,{plantilla}))}
   pedir(yo,metodo,ruta,cuerpo){return this.intenta(()=>this.ctx.storage.transactionSync(()=>atender(this.sql,yo,metodo,ruta,cuerpo)))}
   aviso({mensajes,estados}){this.ctx.storage.transactionSync(()=>{const t=Date.now();for(const m of mensajes)D.recibir(this.sql,m,t);for(const s of estados)D.estadoMensaje(this.sql,s.wa,s.estado)})}
-  porEnviar(yo,lead,cuerpo){return this.intenta(()=>D.porEnviar(this.sql,yo,lead,cuerpo,Date.now()))}
+  porEnviar(yo,lead,cuerpo){return this.intenta(()=>this.ctx.storage.transactionSync(()=>D.porEnviar(this.sql,yo,lead,cuerpo,Date.now())))}
   enviado(yo,envio,wa){D.enviado(this.sql,yo,envio,wa,Date.now());return D.detalle(this.sql,yo,envio.lead,Date.now())}
 }

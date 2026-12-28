@@ -9,7 +9,7 @@ export class Central extends DurableObject{
     s.exec(`
       CREATE TABLE IF NOT EXISTS usuarios(id INTEGER PRIMARY KEY AUTOINCREMENT,correo TEXT UNIQUE NOT NULL,nombre TEXT NOT NULL,clave TEXT NOT NULL,semilla TEXT,plataforma INTEGER NOT NULL DEFAULT 0,temporal INTEGER NOT NULL DEFAULT 0,creado INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS empresas(id TEXT PRIMARY KEY,nombre TEXT NOT NULL,activa INTEGER NOT NULL DEFAULT 1,creado INTEGER NOT NULL);
-      CREATE TABLE IF NOT EXISTS miembros(usuario INTEGER NOT NULL,empresa TEXT NOT NULL,rol TEXT NOT NULL,activo INTEGER NOT NULL DEFAULT 1,PRIMARY KEY(usuario,empresa));
+      CREATE TABLE IF NOT EXISTS miembros(usuario INTEGER NOT NULL,empresa TEXT NOT NULL,rol TEXT NOT NULL,montos TEXT NOT NULL DEFAULT 'propios',activo INTEGER NOT NULL DEFAULT 1,PRIMARY KEY(usuario,empresa));
       CREATE TABLE IF NOT EXISTS sesiones(huella TEXT PRIMARY KEY,usuario INTEGER NOT NULL,empresa TEXT NOT NULL,vence INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS whatsapp(numero TEXT PRIMARY KEY,empresa TEXT UNIQUE NOT NULL,cuenta TEXT NOT NULL,clave TEXT NOT NULL,visible TEXT NOT NULL,nombre TEXT NOT NULL,desde INTEGER NOT NULL,ultimo INTEGER);
       CREATE TABLE IF NOT EXISTS intentos(llave TEXT NOT NULL,cuando INTEGER NOT NULL);
@@ -45,11 +45,11 @@ export class Central extends DurableObject{
     this.sql("INSERT INTO miembros(usuario,empresa,rol) VALUES(?,?,'admin')",this.uno('SELECT id FROM usuarios WHERE correo=?',correo).id,id);
   }
   async abrir(usuario,empresa){const t=alAzar(32);this.sql('INSERT INTO sesiones VALUES(?,?,?,?)',await huella(t),usuario,empresa,Date.now()+SESION);return t}
-  empresasDe(uid){return this.sql('SELECT e.id,e.nombre,m.rol FROM miembros m JOIN empresas e ON e.id=m.empresa WHERE m.usuario=? AND m.activo=1 AND e.activa=1 ORDER BY e.creado',uid)}
+  empresasDe(uid){return this.sql('SELECT e.id,e.nombre,m.rol,m.montos FROM miembros m JOIN empresas e ON e.id=m.empresa WHERE m.usuario=? AND m.activo=1 AND e.activa=1 ORDER BY e.creado',uid)}
   async sesion(token){
     if(!token)return null;const s=this.uno('SELECT * FROM sesiones WHERE huella=? AND vence>?',await huella(token),Date.now());if(!s)return null;
     const u=this.uno('SELECT id,correo,nombre,plataforma,temporal FROM usuarios WHERE id=?',s.usuario),E=this.empresasDe(s.usuario),e=E.find(x=>x.id===s.empresa)||E[0];if(!u||!e)return null;
-    return{...u,plataforma:!!u.plataforma,temporal:!!u.temporal,rol:e.rol,empresa:e,empresas:E,equipo:this.sql('SELECT usuario FROM miembros WHERE empresa=? AND activo=1',e.id).map(x=>x.usuario)};
+    return{...u,plataforma:!!u.plataforma,temporal:!!u.temporal,rol:e.rol,montos:e.montos,empresa:e,empresas:E,equipo:this.sql('SELECT usuario FROM miembros WHERE empresa=? AND activo=1',e.id).map(x=>x.usuario)};
   }
   async salir(token){this.sql('DELETE FROM sesiones WHERE huella=?',await huella(token||''))}
   async cambiarEmpresa(token,uid,empresa){if(!this.empresasDe(uid).some(e=>e.id===empresa))return false;this.sql('UPDATE sesiones SET empresa=? WHERE huella=?',empresa,await huella(token));return true}
@@ -70,12 +70,12 @@ export class Central extends DurableObject{
   activarEmpresa(id,si){this.sql('UPDATE empresas SET activa=? WHERE id=?',si?1:0,id)}
 
   /* ---------- equipo de una empresa ---------- */
-  equipo(empresa){return this.sql('SELECT u.id,u.nombre,u.correo,m.rol,m.activo FROM miembros m JOIN usuarios u ON u.id=m.usuario WHERE m.empresa=? ORDER BY u.id',empresa).map(u=>({...u,activo:!!u.activo}))}
-  async sumar(empresa,{correo,nombre,clave,rol}){
+  equipo(empresa){return this.sql('SELECT u.id,u.nombre,u.correo,m.rol,m.montos,m.activo FROM miembros m JOIN usuarios u ON u.id=m.usuario WHERE m.empresa=? ORDER BY u.id',empresa).map(u=>({...u,activo:!!u.activo}))}
+  async sumar(empresa,{correo,nombre,clave,rol,montos='propios'}){
     const g=await resumir(clave);let u=this.uno('SELECT id FROM usuarios WHERE correo=?',correo);const ya=!!u;
     if(u&&this.uno('SELECT 1 x FROM miembros WHERE usuario=? AND empresa=?',u.id,empresa))return{error:'yaEsta'};
     if(!u){this.sql('INSERT INTO usuarios(correo,nombre,clave,temporal,creado) VALUES(?,?,?,1,?)',correo,nombre,g,Date.now());u=this.uno('SELECT id FROM usuarios WHERE correo=?',correo)}
-    this.sql('INSERT INTO miembros(usuario,empresa,rol) VALUES(?,?,?)',u.id,empresa,rol);return{ok:true,ya};   // ya: conserva la contraseña que tenía
+    this.sql('INSERT INTO miembros(usuario,empresa,rol,montos) VALUES(?,?,?,?)',u.id,empresa,rol,montos);return{ok:true,ya};   // ya: conserva la contraseña que tenía
   }
   async cambiarMiembro(empresa,yo,uid,d){
     if(uid===yo||!this.uno('SELECT 1 x FROM miembros WHERE usuario=? AND empresa=?',uid,empresa))return{error:'permiso'};
@@ -85,6 +85,7 @@ export class Central extends DurableObject{
       this.sql('UPDATE usuarios SET clave=?,temporal=1 WHERE id=?',await resumir(d.clave),uid);this.sql('DELETE FROM sesiones WHERE usuario=?',uid);
     }
     if('activo'in d)this.sql('UPDATE miembros SET activo=? WHERE usuario=? AND empresa=?',d.activo?1:0,uid,empresa);
+    if(d.montos)this.sql('UPDATE miembros SET montos=? WHERE usuario=? AND empresa=?',d.montos,uid,empresa);
     if(d.rol)this.sql('UPDATE miembros SET rol=? WHERE usuario=? AND empresa=?',d.rol,uid,empresa);return{ok:true};
   }
 

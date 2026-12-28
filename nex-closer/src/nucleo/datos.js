@@ -10,7 +10,7 @@ export class Falla extends Error{constructor(codigo,estado=400,campo=''){super(c
 const TABLAS=[
   `CREATE TABLE IF NOT EXISTS ajustes(clave TEXT PRIMARY KEY,valor TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS etapas(id INTEGER PRIMARY KEY AUTOINCREMENT,nombre TEXT NOT NULL,orden INTEGER NOT NULL,prob INTEGER NOT NULL,tipo TEXT NOT NULL)`,
-  `CREATE TABLE IF NOT EXISTS personas(id INTEGER PRIMARY KEY AUTOINCREMENT,nombre TEXT NOT NULL,telefono TEXT UNIQUE,wa_id TEXT UNIQUE,correo TEXT NOT NULL DEFAULT '',negocio TEXT NOT NULL DEFAULT '',creado INTEGER NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS personas(id INTEGER PRIMARY KEY AUTOINCREMENT,nombre TEXT NOT NULL,telefono TEXT UNIQUE,wa_id TEXT UNIQUE,correo TEXT NOT NULL DEFAULT '',negocio TEXT NOT NULL DEFAULT '',asesor INTEGER,creado INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS leads(id INTEGER PRIMARY KEY AUTOINCREMENT,titulo TEXT NOT NULL,detalle TEXT NOT NULL DEFAULT '',valor INTEGER NOT NULL DEFAULT 0,etapa INTEGER NOT NULL REFERENCES etapas(id),persona INTEGER NOT NULL REFERENCES personas(id),origen TEXT NOT NULL DEFAULT '',responsable INTEGER,motivo TEXT NOT NULL DEFAULT '',creado INTEGER NOT NULL,movido INTEGER NOT NULL,cerrado INTEGER)`,
   `CREATE INDEX IF NOT EXISTS leads_etapa ON leads(etapa)`,`CREATE INDEX IF NOT EXISTS leads_persona ON leads(persona)`,`CREATE INDEX IF NOT EXISTS leads_creado ON leads(creado)`,`CREATE INDEX IF NOT EXISTS leads_cerrado ON leads(cerrado)`,`CREATE INDEX IF NOT EXISTS leads_movido ON leads(movido)`,
   `CREATE TABLE IF NOT EXISTS actividades(id INTEGER PRIMARY KEY AUTOINCREMENT,lead INTEGER NOT NULL REFERENCES leads(id),tipo TEXT NOT NULL,texto TEXT NOT NULL,para INTEGER,hecha INTEGER NOT NULL DEFAULT 0,autor INTEGER,creado INTEGER NOT NULL)`,
@@ -44,6 +44,15 @@ const momento=x=>{if(x===null||x===undefined||x==='')return null;const n=+x;if(!
 const deLista=(x,L,campo)=>{const v=texto(x,60);if(v&&!L.includes(v))throw new Falla('opcion',400,campo);return v};
 const soloAdmin=yo=>{if(yo.rol!=='admin')throw new Falla('permiso',403)};
 
+/* MONTOS: el administrador decide qué dinero ve cada vendedor: 'todos', 'propios' (solo sus ventas) o 'ninguno'. A quien no puede verlos no se le envían. */
+export const MONTOS=['todos','propios','ninguno'];
+export const veDinero=yo=>yo.rol==='admin'||yo.montos!=='ninguno',veTodo=yo=>yo.rol==='admin'||yo.montos==='todos';
+const valorDe=(yo,d)=>{if('valor'in d&&!veDinero(yo))throw new Falla('permiso',403);return centavos(d.valor)};
+/* CHAT: cada cliente tiene un asesor y solo esa persona le escribe. El administrador puede leerlo; para escribir, primero lo toma. */
+const ajeno=(yo,asesor)=>asesor!==null&&asesor!==yo.id,leeChat=(yo,asesor)=>yo.rol==='admin'||!ajeno(yo,asesor);
+const noAjeno=(yo,asesor)=>{if(!leeChat(yo,asesor))throw new Falla('clienteAjeno',409)};
+const asesorDe=(sql,persona)=>uno(sql,'SELECT asesor FROM personas WHERE id=?',persona).asesor;
+
 /* un vendedor ve lo suyo y lo que nadie ha tomado; el administrador ve todo */
 const VE='(?1 OR l.responsable=?2 OR l.responsable IS NULL)',ve=yo=>[yo.rol==='admin'?1:0,yo.id];
 function leadDe(sql,yo,id){const l=uno(sql,`SELECT l.* FROM leads l WHERE l.id=?3 AND ${VE}`,...ve(yo),+id||0);if(!l)throw new Falla('noExiste',404);return l}
@@ -53,19 +62,21 @@ function encargado(yo,x){
 }
 
 /* ---------- leads ---------- */
-const FILA=`SELECT l.id,l.titulo,l.valor,l.etapa,l.origen,l.responsable,l.motivo,l.creado,l.movido,l.cerrado,p.id persona,p.nombre,p.telefono,p.correo,p.negocio,
+const FILA=`SELECT l.id,l.titulo,l.valor,l.etapa,l.origen,l.responsable,l.motivo,l.creado,l.movido,l.cerrado,p.id persona,p.nombre,p.telefono,p.correo,p.negocio,p.asesor,
   (SELECT MIN(a.para) FROM actividades a WHERE a.lead=l.id AND a.hecha=0 AND a.para IS NOT NULL) proxima,
   (SELECT m.de FROM mensajes m WHERE m.persona=p.id ORDER BY m.creado DESC,m.id DESC LIMIT 1) ultimoDe,
   (SELECT m.texto FROM mensajes m WHERE m.persona=p.id ORDER BY m.creado DESC,m.id DESC LIMIT 1) ultimoTexto,
   (SELECT m.creado FROM mensajes m WHERE m.persona=p.id ORDER BY m.creado DESC,m.id DESC LIMIT 1) ultimoEn
   FROM leads l JOIN personas p ON p.id=l.persona`;
-export const lista=(sql,yo)=>sql(`${FILA} WHERE ${VE} ORDER BY l.movido DESC,l.id DESC LIMIT 2000`,...ve(yo));
+export const lista=(sql,yo)=>sql(`${FILA} WHERE ${VE} ORDER BY l.movido DESC,l.id DESC LIMIT 2000`,...ve(yo))
+  .map(l=>({...l,valor:veDinero(yo)?l.valor:null,...(leeChat(yo,l.asesor)?{}:{ultimoDe:null,ultimoTexto:null,ultimoEn:null})}));
 
 export function detalle(sql,yo,id,ahora){
-  const l=leadDe(sql,yo,id),persona=uno(sql,'SELECT id,nombre,telefono,correo,negocio,wa_id IS NOT NULL porId FROM personas WHERE id=?',l.persona),
-    mensajes=sql('SELECT * FROM (SELECT id,de,tipo,texto,estado,autor,creado FROM mensajes WHERE persona=? ORDER BY creado DESC,id DESC LIMIT 200) ORDER BY creado,id',l.persona);
-  return{lead:l,persona,mensajes,ventana:ventana(sql,l.persona,ahora),actividades:sql('SELECT id,tipo,texto,para,hecha,autor,creado FROM actividades WHERE lead=? ORDER BY creado DESC,id DESC LIMIT 300',l.id),
-    otros:sql(`SELECT l.id,l.titulo,l.etapa,l.valor FROM leads l WHERE l.persona=?3 AND l.id<>?4 AND ${VE} ORDER BY l.creado DESC LIMIT 20`,...ve(yo),l.persona,l.id)};
+  const l=leadDe(sql,yo,id),persona=uno(sql,'SELECT id,nombre,telefono,correo,negocio,asesor,wa_id IS NOT NULL porId FROM personas WHERE id=?',l.persona),
+    leer=leeChat(yo,persona.asesor),plata=x=>({...x,valor:veDinero(yo)?x.valor:null}),
+    mensajes=!leer?[]:sql('SELECT * FROM (SELECT id,de,tipo,texto,estado,autor,creado FROM mensajes WHERE persona=? ORDER BY creado DESC,id DESC LIMIT 200) ORDER BY creado,id',l.persona);
+  return{lead:plata(l),persona,mensajes,chat:{leer,escribir:!ajeno(yo,persona.asesor)},ventana:leer?ventana(sql,l.persona,ahora):0,actividades:sql('SELECT id,tipo,texto,para,hecha,autor,creado FROM actividades WHERE lead=? ORDER BY creado DESC,id DESC LIMIT 300',l.id),
+    otros:sql(`SELECT l.id,l.titulo,l.etapa,l.valor FROM leads l WHERE l.persona=?3 AND l.id<>?4 AND ${VE} ORDER BY l.creado DESC LIMIT 20`,...ve(yo),l.persona,l.id).map(plata)};
 }
 const anota=(sql,lead,tipo,texto,autor,ahora,para=null)=>{sql('INSERT INTO actividades(lead,tipo,texto,para,autor,creado) VALUES(?,?,?,?,?,?)',lead,tipo,texto,para,autor,ahora);return nuevoId(sql)};
 const primera=A=>A.etapas.find(e=>e.tipo==='abierta');
@@ -74,10 +85,12 @@ export function crear(sql,yo,d,ahora){
   const A=ajustes(sql),P=d.persona||{},nombre=texto(P.nombre,80),tel=telefono(P.telefono,A.prefijo),mail=correo(P.correo);
   if(nombre.length<2)throw new Falla('nombre',400,'nombre');
   const e=d.etapa?A.etapas.find(x=>x.id===+d.etapa):primera(A);if(!e||e.tipo==='perdida')throw new Falla('etapa',400,'etapa');
-  const valor=centavos(d.valor),origen=deLista(d.origen,A.origenes,'origen'),resp='responsable'in d?encargado(yo,d.responsable):yo.id,titulo=texto(d.titulo,120)||nombre;
+  const valor=valorDe(yo,d),origen=deLista(d.origen,A.origenes,'origen'),titulo=texto(d.titulo,120)||nombre;
   /* el mismo teléfono es la misma persona: se le suma otro lead, no se duplica el contacto */
-  let p=tel&&uno(sql,'SELECT id FROM personas WHERE telefono=?',tel);
-  if(!p){sql('INSERT INTO personas(nombre,telefono,correo,negocio,creado) VALUES(?,?,?,?,?)',nombre,tel,mail,texto(P.negocio,80),ahora);p={id:nuevoId(sql)}}
+  let p=tel&&uno(sql,'SELECT id,asesor FROM personas WHERE telefono=?',tel);
+  if(!p){sql('INSERT INTO personas(nombre,telefono,correo,negocio,creado) VALUES(?,?,?,?,?)',nombre,tel,mail,texto(P.negocio,80),ahora);p={id:nuevoId(sql),asesor:null}}
+  noAjeno(yo,p.asesor);const resp='responsable'in d?encargado(yo,d.responsable):p.asesor||yo.id;
+  if(resp&&resp!==p.asesor)sql('UPDATE personas SET asesor=? WHERE id=?',resp,p.id);
   sql('INSERT INTO leads(titulo,detalle,valor,etapa,persona,origen,responsable,creado,movido,cerrado) VALUES(?,?,?,?,?,?,?,?,?,?)',titulo,texto(d.detalle,2000),valor,e.id,p.id,origen,resp,ahora,ahora,e.tipo==='ganada'?ahora:null);
   const id=nuevoId(sql);anota(sql,id,'sistema','Lead creado',yo.id,ahora);return id;
 }
@@ -85,9 +98,9 @@ export function crear(sql,yo,d,ahora){
 export function cambiar(sql,yo,id,d,ahora){
   const l=leadDe(sql,yo,id),A=ajustes(sql),s={},P=d.persona;let nota='';
   if('titulo'in d){s.titulo=texto(d.titulo,120);if(!s.titulo)throw new Falla('titulo',400,'titulo')}
-  if('detalle'in d)s.detalle=texto(d.detalle,2000);if('valor'in d)s.valor=centavos(d.valor);
+  if('detalle'in d)s.detalle=texto(d.detalle,2000);if('valor'in d)s.valor=valorDe(yo,d);
   if('origen'in d&&d.origen!==l.origen)s.origen=deLista(d.origen,A.origenes,'origen');
-  if('responsable'in d&&(d.responsable===''?null:d.responsable)!==l.responsable){s.responsable=encargado(yo,d.responsable);s.movido=ahora}
+  if('responsable'in d&&(d.responsable===''?null:d.responsable)!==l.responsable){noAjeno(yo,asesorDe(sql,l.persona));s.responsable=encargado(yo,d.responsable);s.movido=ahora}
   if('etapa'in d&&+d.etapa!==l.etapa){
     const a=A.etapas.find(e=>e.id===l.etapa),b=A.etapas.find(e=>e.id===+d.etapa);if(!b)throw new Falla('etapa',400,'etapa');
     s.motivo='';if(b.tipo==='perdida'){s.motivo=deLista(d.motivo,A.motivos,'motivo');if(!s.motivo)throw new Falla('motivo',400,'motivo')}
@@ -95,13 +108,22 @@ export function cambiar(sql,yo,id,d,ahora){
     s.etapa=b.id;s.movido=ahora;s.cerrado=b.tipo==='abierta'?null:a.tipo===b.tipo&&l.cerrado?l.cerrado:ahora;nota=`De ${a.nombre} a ${b.nombre}${s.motivo?`. Motivo: ${s.motivo}`:''}`;
   }
   const q={};
+  /* en una venta abierta, quien queda de responsable pasa a ser el asesor del cliente; en una cerrada solo cambia a quién se le cuenta */
+  if('responsable'in s&&A.etapas.find(e=>e.id===(s.etapa||l.etapa)).tipo==='abierta')q.asesor=s.responsable;
   if(P&&typeof P==='object'){
+    noAjeno(yo,asesorDe(sql,l.persona));
     if('nombre'in P){q.nombre=texto(P.nombre,80);if(q.nombre.length<2)throw new Falla('nombre',400,'nombre')}
     if('telefono'in P){q.telefono=telefono(P.telefono,A.prefijo);if(q.telefono&&uno(sql,'SELECT 1 x FROM personas WHERE telefono=? AND id<>?',q.telefono,l.persona))throw new Falla('telefonoExiste',409,'telefono')}
     if('correo'in P)q.correo=correo(P.correo);if('negocio'in P)q.negocio=texto(P.negocio,80);
   }
   for(const[t,o,i]of[['leads',s,l.id],['personas',q,l.persona]]){const k=Object.keys(o);if(k.length)sql(`UPDATE ${t} SET ${k.map(x=>x+'=?').join(',')} WHERE id=?`,...k.map(x=>o[x]),i)}
   if(nota)anota(sql,l.id,'etapa',nota,yo.id,ahora);
+}
+/* el administrador toma al cliente: pasa a ser su asesor y responsable de sus ventas abiertas. Las cerradas quedan a nombre de quien las hizo */
+export function tomar(sql,yo,id,ahora){soloAdmin(yo);const l=leadDe(sql,yo,id);asigna(sql,yo,l.persona,true,ahora);anota(sql,l.id,'sistema','Tomó la atención del cliente',yo.id,ahora)}
+function asigna(sql,yo,persona,todas,ahora){
+  sql('UPDATE personas SET asesor=? WHERE id=?',yo.id,persona);
+  sql("UPDATE leads SET responsable=?,movido=? WHERE persona=? AND (?=1 OR responsable IS NULL) AND etapa IN (SELECT id FROM etapas WHERE tipo='abierta')",yo.id,ahora,persona,todas?1:0);
 }
 export function borrar(sql,yo,id){
   soloAdmin(yo);const l=leadDe(sql,yo,id);sql('DELETE FROM actividades WHERE lead=?',l.id);sql('DELETE FROM leads WHERE id=?',l.id);
@@ -138,7 +160,7 @@ export function ventana(sql,persona,ahora){const m=uno(sql,"SELECT MAX(creado) t
 /* busca a la persona por teléfono o por el identificador que manda WhatsApp cuando el cliente oculta su número */
 function quien(sql,m,ahora){
   let p=(m.telefono&&uno(sql,'SELECT * FROM personas WHERE telefono=?',m.telefono))||(m.waId&&uno(sql,'SELECT * FROM personas WHERE wa_id=?',m.waId));
-  if(!p){sql('INSERT INTO personas(nombre,telefono,wa_id,creado) VALUES(?,?,?,?)',m.nombre||(m.telefono?'+'+m.telefono:'Cliente de WhatsApp'),m.telefono||null,m.waId||null,ahora);return{id:nuevoId(sql),nueva:true}}
+  if(!p){sql('INSERT INTO personas(nombre,telefono,wa_id,creado) VALUES(?,?,?,?)',m.nombre||(m.telefono?'+'+m.telefono:'Cliente de WhatsApp'),m.telefono||null,m.waId||null,ahora);return{id:nuevoId(sql),asesor:null}}
   if(m.waId&&!p.wa_id&&!uno(sql,'SELECT 1 x FROM personas WHERE wa_id=?',m.waId))sql('UPDATE personas SET wa_id=? WHERE id=?',m.waId,p.id);
   if(m.telefono&&!p.telefono)sql('UPDATE personas SET telefono=? WHERE id=?',m.telefono,p.id);return p;
 }
@@ -151,7 +173,8 @@ export function recibir(sql,m,ahora){
   if(abierto)sql('UPDATE leads SET movido=? WHERE id=?',ahora,abierto.id);
   else if(m.de==='cliente'){
     const o=m.anuncio&&A.origenes.includes('Anuncio')?'Anuncio':A.origenes.includes('WhatsApp')?'WhatsApp':'',n=uno(sql,'SELECT nombre FROM personas WHERE id=?',p.id).nombre;
-    sql('INSERT INTO leads(titulo,detalle,etapa,persona,origen,creado,movido) VALUES(?,?,?,?,?,?,?)',n,m.anuncio?`Llegó por el anuncio: ${m.anuncio}`:'',primera(A).id,p.id,o,t,ahora);
+    /* si ya tenía asesor, el cliente que vuelve le llega a la misma persona */
+    sql('INSERT INTO leads(titulo,detalle,etapa,persona,origen,responsable,creado,movido) VALUES(?,?,?,?,?,?,?,?)',n,m.anuncio?`Llegó por el anuncio: ${m.anuncio}`:'',primera(A).id,p.id,o,p.asesor,t,ahora);
     anota(sql,nuevoId(sql),'sistema','Lead creado por un mensaje de WhatsApp',null,ahora);
   }
   return true;
@@ -160,8 +183,11 @@ const PASO={enviado:1,entregado:2,leido:3,fallo:4};
 export function estadoMensaje(sql,wa,estado){const m=uno(sql,'SELECT id,estado FROM mensajes WHERE wa=?',wa);if(m&&PASO[estado]>(PASO[m.estado]||0))sql('UPDATE mensajes SET estado=? WHERE id=?',estado,m.id)}
 export function porEnviar(sql,yo,id,d,ahora){
   const l=leadDe(sql,yo,id),t=typeof d.texto==='string'?d.texto.trim():'';if(!t||t.length>4000)throw new Falla('texto',400,'texto');
-  const p=uno(sql,'SELECT id,telefono,wa_id waId FROM personas WHERE id=?',l.persona);if(!p.telefono&&!p.waId)throw new Falla('sinTelefono',409);
-  if(!ventana(sql,p.id,ahora))throw new Falla('fueraDeVentana',409);return{lead:l.id,persona:p.id,telefono:p.telefono,waId:p.waId,texto:t};
+  const p=uno(sql,'SELECT id,telefono,wa_id waId,asesor FROM personas WHERE id=?',l.persona);if(ajeno(yo,p.asesor))throw new Falla('chatAjeno',403);if(!p.telefono&&!p.waId)throw new Falla('sinTelefono',409);
+  if(!ventana(sql,p.id,ahora))throw new Falla('fueraDeVentana',409);
+  /* si nadie lo atendía, el primero que contesta se lo queda. Se aparta antes de enviar, para que dos personas no respondan a la vez */
+  if(p.asesor===null)asigna(sql,yo,p.id,false,ahora);
+  return{lead:l.id,persona:p.id,telefono:p.telefono,waId:p.waId,texto:t};
 }
 export function enviado(sql,yo,e,wa,ahora){
   if(!uno(sql,'SELECT 1 x FROM mensajes WHERE wa=?',wa))sql("INSERT INTO mensajes(persona,wa,de,tipo,texto,estado,autor,creado) VALUES(?,?,'equipo','text',?,'enviado',?,?)",e.persona,wa,e.texto,yo.id,ahora);

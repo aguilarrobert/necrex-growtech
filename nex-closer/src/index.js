@@ -1,7 +1,7 @@
 /* SERVIDOR DE NEX CLOSER. Revisa quién pide, y lo manda a la central o a la base de su empresa. */
 import {Central} from './central.js';
 import {Empresa} from './empresa.js';
-import {Falla,texto} from './nucleo/datos.js';
+import {Falla,MONTOS,texto} from './nucleo/datos.js';
 import {PLANTILLAS} from './nucleo/plantillas.js';
 import {cifrar,descifrar,firmaValida,mismoTexto} from './seguridad.js';
 import {conectar,enviar,leerAviso} from './whatsapp.js';
@@ -21,6 +21,7 @@ const correoBueno=x=>{const c=texto(x,120).toLowerCase();if(!/^[^\s@]+@[^\s@]+\.
 const nombreBueno=(x,campo='nombre')=>{const n=texto(x,80);if(n.length<2)throw new Falla('nombre',400,campo);return n};
 const claveBuena=x=>{const c=String(x??'');if(c.length<10||c.length>200)throw new Falla('claveDebil',400,'clave');return c};
 const rolBueno=x=>{if(!['admin','vendedor'].includes(x))throw new Falla('opcion',400,'rol');return x};
+const montosBuenos=x=>{if(!MONTOS.includes(x))throw new Falla('opcion',400,'montos');return x};
 
 export default{
   async fetch(req,env){
@@ -46,7 +47,7 @@ async function api(req,u,env,C){
     return json(r,{bloqueado:429,sinActivar:503,sinEmpresa:403}[r.error]||401);
   }
   const tk=token(req),yo=await C.sesion(tk);
-  if(ruta==='sesion'&&m==='GET')return json(yo?{yo:{id:yo.id,nombre:yo.nombre,correo:yo.correo,rol:yo.rol,plataforma:yo.plataforma,temporal:yo.temporal},empresa:yo.empresa,empresas:yo.empresas,equipo:yo.temporal?[]:await C.equipo(yo.empresa.id)}:{yo:null});
+  if(ruta==='sesion'&&m==='GET')return json(yo?{yo:{id:yo.id,nombre:yo.nombre,correo:yo.correo,rol:yo.rol,montos:yo.montos,plataforma:yo.plataforma,temporal:yo.temporal},empresa:yo.empresa,empresas:yo.empresas,equipo:yo.temporal?[]:await C.equipo(yo.empresa.id)}:{yo:null});
   if(!yo)return json({error:'sesion'},401);
   if(ruta==='salir'&&m==='POST'){await C.salir(tk);return json({ok:true},200,poner('',0))}
   if(ruta==='clave'&&m==='POST'){const d=await leer(req),r=bien(await C.cambiarClave(yo.id,yo.empresa.id,String(d.actual??'').slice(0,200),claveBuena(d.clave)));return json({ok:true},200,poner(r.token,43200))}
@@ -61,8 +62,8 @@ async function api(req,u,env,C){
     return json({empresas:await C.empresas(),plantillas:Object.entries(PLANTILLAS).map(([id,p])=>({id,nombre:p.nombre}))});
   }
   if(a==='equipo'){
-    let r={};if(!b&&m==='POST'){admin();const d=await leer(req);r=bien(await C.sumar(yo.empresa.id,{correo:correoBueno(d.correo),nombre:nombreBueno(d.nombre),clave:claveBuena(d.clave),rol:rolBueno(d.rol)}))}
-    else if(b&&m==='PUT'){admin();const d=await leer(req),s={};if('activo'in d)s.activo=!!d.activo;if('rol'in d)s.rol=rolBueno(d.rol);if('clave'in d)s.clave=claveBuena(d.clave);bien(await C.cambiarMiembro(yo.empresa.id,yo.id,+b,s))}
+    let r={};if(!b&&m==='POST'){admin();const d=await leer(req);r=bien(await C.sumar(yo.empresa.id,{correo:correoBueno(d.correo),nombre:nombreBueno(d.nombre),clave:claveBuena(d.clave),rol:rolBueno(d.rol),montos:montosBuenos(d.montos??'propios')}))}
+    else if(b&&m==='PUT'){admin();const d=await leer(req),s={};if('activo'in d)s.activo=!!d.activo;if('rol'in d)s.rol=rolBueno(d.rol);if('montos'in d)s.montos=montosBuenos(d.montos);if('clave'in d)s.clave=claveBuena(d.clave);bien(await C.cambiarMiembro(yo.empresa.id,yo.id,+b,s))}
     else if(b||m!=='GET')throw new Falla('noExiste',404);
     return json({ya:!!r.ya,equipo:await C.equipo(yo.empresa.id)});
   }
@@ -77,9 +78,9 @@ async function api(req,u,env,C){
     return json({conectado:!!w,numero:w?w.visible:'',nombre:w?w.nombre:'',ultimo:w?w.ultimo:null,aviso:u.origin+'/webhooks/whatsapp',servidor:!!(env.CLAVE_CIFRADO&&env.WHATSAPP_APP_SECRET&&env.WHATSAPP_VERIFY_TOKEN)});
   }
 
-  const B=env.EMPRESA.get(env.EMPRESA.idFromName(yo.empresa.id)),quien={id:yo.id,rol:yo.rol,equipo:yo.equipo};
+  const B=env.EMPRESA.get(env.EMPRESA.idFromName(yo.empresa.id)),quien={id:yo.id,rol:yo.rol,montos:yo.montos,equipo:yo.equipo};
   if(a==='leads'&&b&&c==='mensajes'&&m==='POST'){
-    const e=abrir(await B.porEnviar(quien,b,await leer(req))),w=await C.numeroDe(yo.empresa.id);if(!w)throw new Falla('sinWhatsapp',409);
+    const d=await leer(req),w=await C.numeroDe(yo.empresa.id);if(!w)throw new Falla('sinWhatsapp',409);const e=abrir(await B.porEnviar(quien,b,d));
     return json(await B.enviado(quien,e,await enviar(env,{numero:w.numero,token:await descifrar(w.clave,env.CLAVE_CIFRADO)},e)));
   }
   return json(abrir(await B.pedir(quien,m,ruta,['POST','PUT'].includes(m)?await leer(req):null)));

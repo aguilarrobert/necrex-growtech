@@ -10,9 +10,9 @@ function base(plantilla){
   const db=new SQL.Database(),sql=(q,...p)=>{const s=db.prepare(q),R=[];try{s.bind(p);while(s.step())R.push(s.getAsObject())}finally{s.free()}return R};
   D.iniciar(sql,{plantilla});return sql;
 }
-const PERSONAS=[{id:1,nombre:'Robert Aguilar',correo:'robert@ejemplo.com',rol:'admin',activo:true},{id:2,nombre:'Vendedora de ejemplo',correo:'vendedora@ejemplo.com',rol:'vendedor',activo:true}];
+const PERSONAS=[{id:1,nombre:'Robert Aguilar',correo:'robert@ejemplo.com',rol:'admin',montos:'todos',activo:true},{id:2,nombre:'Claudia de ejemplo',correo:'claudia@ejemplo.com',rol:'vendedor',montos:'propios',activo:true}];
 const EMP=[{id:'fly',nombre:'Fly & Explore',plantilla:'viajes',equipo:PERSONAS,sql:base('viajes'),activa:true,creado:T0-100*DIA},{id:'demo2',nombre:'Empresa de ejemplo',plantilla:'general',equipo:[PERSONAS[0]],sql:base('general'),activa:true,creado:T0-20*DIA}];
-let dentro=false,E=EMP[0],n=0;
+let dentro=false,E=EMP[0],n=0,YO=PERSONAS[0];const mia=e=>e.equipo.find(u=>u.id===YO.id);
 
 (function llena(){
   const sql=EMP[0].sql,et=x=>D.ajustes(sql).etapas.find(e=>e.nombre===x).id,yo=id=>({id,rol:'admin',equipo:[1,2]});
@@ -35,23 +35,25 @@ let dentro=false,E=EMP[0],n=0;
 
 const copia=x=>JSON.parse(JSON.stringify(x));let wa=false;
 const estadoWa=()=>({conectado:wa,numero:'+504 5555-0100',nombre:'Número de ejemplo',ultimo:T0-12*6e4,aviso:'https://tu-dominio.com/webhooks/whatsapp',servidor:true});
-const sesion=()=>({yo:{...PERSONAS[0],plataforma:true,temporal:false,rol:E.equipo[0].rol},empresa:{id:E.id,nombre:E.nombre},empresas:EMP.filter(e=>e.activa&&e.equipo.includes(PERSONAS[0])).map(e=>({id:e.id,nombre:e.nombre})),equipo:E.equipo});
+const sesion=()=>({yo:{...mia(E),plataforma:YO.id===1,temporal:false},empresa:{id:E.id,nombre:E.nombre},empresas:EMP.filter(e=>e.activa&&mia(e)).map(e=>({id:e.id,nombre:e.nombre})),equipo:E.equipo});
 function responde(ruta,m,d){
   const[a,b,c]=ruta.split('/');
   if(a==='sesion')return dentro?sesion():{yo:null};
-  if(a==='entrar'){dentro=true;return{}}if(a==='salir'){dentro=false;return{}}if(a==='clave')return{};
+  if(a==='entrar'){dentro=true;YO=PERSONAS[0];return{}}if(a==='como'){YO=E.equipo.find(u=>u.id===d.id);return{}}   // 'como' solo existe aquí, para probar los permisos
+  if(a==='salir'){dentro=false;return{}}if(a==='clave')return{};
   if(a==='empresa'){E=EMP.find(e=>e.id===d.id);return{}}
+  if((a==='whatsapp'||a==='equipo'&&m!=='GET')&&mia(E).rol!=='admin'||a==='empresas'&&YO.id!==1)throw new D.Falla('permiso',403);
   if(a==='empresas'){
     if(m==='POST'){if(EMP.some(e=>e.nombre.toLowerCase()===d.nombre.toLowerCase()))throw new D.Falla('empresaExiste');const ya=d.admin.correo.toLowerCase()===PERSONAS[0].correo;EMP.push({id:'e'+ ++n,nombre:d.nombre,plantilla:d.plantilla,equipo:[ya?PERSONAS[0]:{id:100+n,...d.admin,clave:undefined,rol:'admin',activo:true}],sql:base(d.plantilla),activa:true,creado:Date.now()})}
     if(m==='PUT')EMP.find(e=>e.id===b).activa=d.activa;
     return{empresas:EMP.map(e=>({id:e.id,nombre:e.nombre,activa:e.activa,creado:e.creado,usuarios:e.equipo.length,whatsapp:e.id==='fly'&&wa?estadoWa().numero:null})),plantillas:Object.entries(PLANTILLAS).map(([id,p])=>({id,nombre:p.nombre}))};
   }
   if(a==='equipo'){
-    if(m==='POST'){if(E.equipo.some(u=>u.correo===d.correo))throw new D.Falla('yaEsta');E.equipo.push({id:100+ ++n,nombre:d.nombre,correo:d.correo,rol:d.rol,activo:true})}
-    if(m==='PUT'){const u=E.equipo.find(u=>u.id===+b);if('activo'in d)u.activo=d.activo;if(d.rol)u.rol=d.rol}return{equipo:E.equipo};
+    if(m==='POST'){if(E.equipo.some(u=>u.correo===d.correo))throw new D.Falla('yaEsta');E.equipo.push({id:100+ ++n,nombre:d.nombre,correo:d.correo,rol:d.rol,montos:d.montos,activo:true})}
+    if(m==='PUT'){const u=E.equipo.find(u=>u.id===+b);if('activo'in d)u.activo=d.activo;if(d.rol)u.rol=d.rol;if(d.montos)u.montos=d.montos}return{equipo:E.equipo};
   }
   if(a==='whatsapp'){if(m==='PUT')wa=true;if(m==='DELETE')wa=false;return estadoWa()}
-  const yo={id:1,rol:'admin',equipo:E.equipo.filter(u=>u.activo).map(u=>u.id)};
+  const yo={id:YO.id,rol:mia(E).rol,montos:mia(E).montos,equipo:E.equipo.filter(u=>u.activo).map(u=>u.id)};
   if(a==='leads'&&c==='mensajes'){const e=D.porEnviar(E.sql,yo,b,d,Date.now());D.enviado(E.sql,yo,e,'d'+ ++n,Date.now());return D.detalle(E.sql,yo,b,Date.now())}
   return atender(E.sql,yo,m,ruta,d);
 }

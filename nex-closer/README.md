@@ -18,6 +18,12 @@ Corre en Cloudflare, sin servidor propio.
 
 La forma de los datos (leads, personas, etapas con probabilidad, orígenes, actividades y métricas comparadas) sigue la de [Krayin CRM](https://github.com/krayin/laravel-crm), de licencia MIT. El código es propio.
 
+## Quién ve y quién escribe
+
+- **Montos:** el administrador elige por persona, en Ajustes, si ve todo lo vendido, solo sus ventas o ningún monto. El servidor no envía los montos a quien no puede verlos. Los que alguien escriba dentro de un chat o una nota sí se leen.
+- **Chats:** cada cliente tiene un asesor (`personas.asesor`) y solo esa persona le escribe. Si nadie lo atiende, el primero que contesta se lo queda. El administrador lee todos los chats, pero para escribir en uno ajeno primero lo toma.
+- Estas reglas valen dentro de Nex CLOSER. Quien use la aplicación WhatsApp Business del mismo número puede escribir a cualquiera.
+
 ## Probar
 
     npm install
