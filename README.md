@@ -1,4 +1,4 @@
-# CRM con chats, NEXCRA TECH
+# Nex CLOSER, CRM con chats de NEXCRA TECH
 
 Versión de prueba para Fly & Explore. Funciona en el navegador con clientes inventados y **no está conectada a WhatsApp**.
 
