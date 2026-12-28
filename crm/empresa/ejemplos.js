@@ -1,0 +1,29 @@
+/* CHATS DE EJEMPLO, todos inventados. Las horas se calculan desde ahora para que siempre se vean recientes. */
+import {viajeVacio,hoyHN,masDias} from '../nucleo.js';
+export function ejemplos(ahora=Date.now()){
+  const hoy=hoyHN(ahora),d=n=>masDias(hoy,n),dma=n=>d(n).split('-').reverse().join('/');let id=0;
+  const chat=(o,L)=>({id:'c'+ ++id,etapa:'Nuevo',etiqueta:'Duda',motivo:'',origen:'Directo',asesor:'',proxima:'',notas:'',perdida:'',pasajeros:'',cotizacion:null,visa:{pais:'',tipo:'',pendientes:'',estado:''},...o,
+    cliente:{nombre:'',telefono:'5555-01'+String(id).padStart(2,'0'),correo:'',documento:'',...o.cliente},viaje:{...viajeVacio(),...o.viaje},mensajes:L.map(([de,horas,texto])=>({de:{c:'cliente',a:'asesor'}[de],t:Math.round(ahora-horas*36e5),texto}))});
+  const cot=(n,dias,total,pagado=0)=>({numero:'FE-'+n,fecha:d(-dias),vigencia:3,total,tasa:26.98,pagado});
+  return[
+    chat({cliente:{nombre:'Karla Mejía'},origen:'Web',motivo:'solicitud de la web',viaje:{servicio:'Vuelo y hospedaje',tipo:'Ida y vuelta',salida:'San Pedro Sula',destino:'Cancún',ida:d(45),regreso:d(49),adultos:2,ninos:1,edades:'6',notas:'Hotel cerca de la playa'},etapa:'Por cotizar'},
+      [['c',2.2,`*NUEVA SOLICITUD DE COTIZACIÓN*\nFly & Explore\n\n👤 *Cliente:* Karla Mejía\n📱 *Teléfono:* +504 5555-0101\n\n📍 *Sale de:* San Pedro Sula\n🌎 *Destino:* Cancún\n✈️ Ida y vuelta\n📅 *Salida:* ${dma(45)}\n📅 *Regreso:* ${dma(49)}\n\n• Adultos (18 a 59): 2\n• Niños (0 a 17): 1\n• Edades de los niños: 6 años\n\n📝 *Comentarios:* Hotel cerca de la playa`]]),
+    chat({cliente:{nombre:'Óscar Pineda'},origen:'Referido',asesor:'Robert',etapa:'Cotizada',etiqueta:'Comprar',motivo:'pregunta cómo pagar',proxima:d(0),cotizacion:cot(9002,1,1180),viaje:{servicio:'Vuelo',tipo:'Ida y vuelta',salida:'San Pedro Sula',destino:'Miami',ida:d(30),regreso:d(37),adultos:2}},
+      [['c',50,'Buenas, me recomendó mi primo. Quiero dos boletos a Miami.'],['a',49.5,'Hola Óscar, con gusto. ¿Qué fechas tienes en mente?'],['c',48,`Del ${dma(30)} al ${dma(37)}, somos 2 adultos.`],['a',26,'Te envié la cotización FE-9002 en PDF. Tiene 3 días de vigencia. Aplican restricciones.'],['c',.6,'Me parece bien. ¿Cómo hago el depósito para apartar?']]),
+    chat({cliente:{nombre:'Daniela Rivas'},origen:'Instagram',motivo:'precio',viaje:{servicio:'Paquete de verano',destino:'Punta Cana'},etapa:'Datos incompletos'},[['c',5.1,'Hola! Vi el paquete de Punta Cana en Instagram, ¿cuánto cuesta y qué incluye?']]),
+    chat({cliente:{nombre:'Marta Lobo'},origen:'Facebook',asesor:'Robert',etiqueta:'Persona',motivo:'visa negada',etapa:'Datos incompletos',viaje:{servicio:'Visa'},visa:{pais:'Estados Unidos',tipo:'Turista',pendientes:'',estado:'Por revisar'}},
+      [['c',7,'Buenas tardes, quiero saber de la asesoría de visa'],['a',6.8,'Hola Marta, con gusto te orientamos. ¿Para qué país la necesitas?'],['c',1.4,'Estados Unidos. Ya me la negaron una vez y no sé si puedo aplicar de nuevo']]),
+    chat({cliente:{nombre:'Luis Zelaya'},origen:'TikTok',asesor:'Robert',etapa:'En seguimiento',motivo:'precio',proxima:d(-1),cotizacion:cot(9001,4,940),viaje:{servicio:'Paquete Roatán',tipo:'Ida y vuelta',salida:'Tegucigalpa',destino:'Roatán',ida:d(20),regreso:d(22),adultos:2,ninos:2,edades:'4, 9'}},
+      [['c',122,'Precio del paquete a Roatán para 4, dos niños de 4 y 9'],['a',121,'Hola Luis, claro. ¿Desde qué ciudad salen y en qué fechas?'],['c',120,'De Tegucigalpa, un fin de semana'],['a',98,'Te envié la cotización FE-9001 en PDF.'],['c',97,'Gracias, lo voy a pensar y te aviso'],['a',96,'Con gusto, Luis. Quedo atento.']]),
+    chat({cliente:{nombre:'Familia Andino'},origen:'Instagram',asesor:'Robert',etapa:'Por cotizar',motivo:'precio',viaje:{servicio:'Tour por Europa',tipo:'Ida y vuelta',salida:'San Pedro Sula',destino:'España, Francia e Italia',ida:d(150),regreso:d(164),adultos:2,mayores:2}},
+      [['c',27,`Somos 4, dos adultos y mis papás de 66 y 70. Queremos España, Francia e Italia, del ${dma(150)} al ${dma(164)}`],['a',26,'Qué lindo viaje. Reviso opciones y te envío la cotización.']]),
+    chat({cliente:{nombre:'José Bú'},origen:'Directo',asesor:'Robert',etapa:'Confirmada',etiqueta:'Comprar',motivo:'anticipo recibido',cotizacion:cot(8997,9,1640,800),viaje:{servicio:'Vuelo y hospedaje',tipo:'Ida y vuelta',salida:'San Pedro Sula',destino:'Ciudad de Panamá',ida:d(12),regreso:d(16),adultos:2}},
+      [['c',200,'Listo, ya hice el depósito del anticipo'],['a',199,'Recibido, José. Tu reserva queda confirmada. El saldo se completa antes del viaje.']]),
+    chat({cliente:{nombre:'Gabriela Funes'},origen:'Web',asesor:'Robert',etapa:'Pagada',etiqueta:'Comprar',motivo:'pago completo',cotizacion:cot(8990,15,760,760),viaje:{servicio:'Vuelo',tipo:'Ida y vuelta',salida:'San Pedro Sula',destino:'Houston',ida:d(8),regreso:d(15),adultos:1}},
+      [['c',170,'Ya envié el comprobante del saldo'],['a',169.8,'Recibido, Gabriela. Tu viaje está pagado por completo.']]),
+    chat({cliente:{nombre:'Ramón Castellanos'},origen:'Facebook',asesor:'Robert',etapa:'Perdida',perdida:'Precio',motivo:'precio',cotizacion:cot(8985,20,2100),viaje:{servicio:'Vuelo',tipo:'Ida y vuelta',salida:'San Pedro Sula',destino:'Madrid',ida:d(60),regreso:d(75),adultos:2}},
+      [['c',400,'Encontré algo más barato, gracias'],['a',399,'Gracias por avisarnos, Ramón. Aquí estamos para tu próximo viaje.']]),
+    chat({cliente:{nombre:'Sofía Martínez'},origen:'Referido',asesor:'Robert',etapa:'Viaje realizado',etiqueta:'Comprar',motivo:'viaje terminado',cotizacion:cot(8970,40,1320,1320),viaje:{servicio:'Paquete de verano',tipo:'Ida y vuelta',salida:'San Pedro Sula',destino:'Cancún',ida:d(-14),regreso:d(-11),adultos:2}},
+      [['c',240,'Ya regresamos, todo salió muy bien. Gracias'],['a',239,'Qué alegría, Sofía. Gracias por viajar con nosotros.']])
+  ];
+}
