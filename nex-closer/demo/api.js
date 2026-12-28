@@ -1,0 +1,58 @@
+/* DEMOSTRACIÓN: la misma base de datos y las mismas reglas del servidor, corriendo en el navegador con clientes inventados.
+   Solo se imitan aquí la cuenta, el equipo, las empresas y el envío por WhatsApp. */
+import * as D from './nucleo/datos.js';
+import {atender} from './nucleo/rutas.js';
+import {PLANTILLAS} from './nucleo/plantillas.js';
+export const DEMO=true;
+const H=D.HORA,DIA=D.DIA,T0=Date.now();
+const SQL=await window.initSqlJs({locateFile:()=>'sql-wasm.wasm'});
+function base(plantilla){
+  const db=new SQL.Database(),sql=(q,...p)=>{const s=db.prepare(q),R=[];try{s.bind(p);while(s.step())R.push(s.getAsObject())}finally{s.free()}return R};
+  D.iniciar(sql,{plantilla});return sql;
+}
+const PERSONAS=[{id:1,nombre:'Robert Aguilar',correo:'robert@ejemplo.com',rol:'admin',activo:true},{id:2,nombre:'Vendedora de ejemplo',correo:'vendedora@ejemplo.com',rol:'vendedor',activo:true}];
+const EMP=[{id:'fly',nombre:'Fly & Explore',plantilla:'viajes',equipo:PERSONAS,sql:base('viajes'),activa:true,creado:T0-100*DIA},{id:'demo2',nombre:'Empresa de ejemplo',plantilla:'general',equipo:[PERSONAS[0]],sql:base('general'),activa:true,creado:T0-20*DIA}];
+let dentro=false,E=EMP[0],n=0;
+
+(function llena(){
+  const sql=EMP[0].sql,et=x=>D.ajustes(sql).etapas.find(e=>e.nombre===x).id,yo=id=>({id,rol:'admin',equipo:[1,2]});
+  /* días desde que llegó, nombre, qué quiere, valor, origen, responsable, etapa, días desde que se movió, motivo */
+  const L=[[52,'Sofía Martínez','Paquete Roatán para 4',1320,'Referido',1,'Viaje realizado',44],[47,'Mario Euceda','Vuelo a Miami',610,'Instagram',2,'Viaje realizado',41],[45,'Lucía Banegas','Vuelo a Madrid',1980,'Anuncio',1,'Perdida',36,'Precio'],[39,'Héctor Pavón','Cancún, 4 días',1450,'Anuncio',2,'Pagada',33],
+    [27,'Gabriela Funes','Vuelo a Houston',760,'Web',2,'Pagada',21],[25,'Ramón Castellanos','Vuelo a Nueva York',2100,'Facebook',1,'Perdida',18,'Precio'],[22,'Diana Rosales','Punta Cana para 2',1890,'Anuncio',1,'Pagada',15],[19,'Iván Maradiaga','Asesoría de visa',120,'TikTok',2,'Perdida',12,'No contestó'],[17,'José Bú','Vuelo y hotel en Panamá',1640,'Directo',1,'Confirmada',6],[13,'Paola Reyes','Paquete Roatán para 2',690,'Anuncio',2,'Confirmada',3],
+    [12,'Familia Andino','Tour por Europa',7400,'Instagram',1,'En seguimiento',2],[11,'Luis Zelaya','Paquete Roatán para 4',940,'TikTok',2,'En seguimiento',8],[8,'Óscar Pineda','Dos boletos a Miami',1180,'Referido',1,'Cotizada',1],[6,'Carmen Villeda','Cancún en Semana Santa',2350,'Anuncio',2,'Cotizada',3],[4,'Karla Mejía','Cancún con hotel, 3 personas',1720,'Web',1,'Por cotizar',1],[3,'Nelson Aguilera','Vuelo a Los Ángeles',0,'Facebook',2,'Por cotizar',2],[2,'Marta Lobo','Asesoría de visa',120,'Facebook',1,'Datos incompletos',1]];
+  L.forEach(([a,nombre,titulo,valor,origen,resp,etapa,b,motivo],i)=>{const id=D.crear(sql,yo(resp),{persona:{nombre,telefono:'5555-01'+String(i+10)},titulo,valor,origen},T0-a*DIA);if(etapa!=='Nuevo')D.cambiar(sql,yo(resp),id,{etapa:et(etapa),motivo},T0-b*DIA)});
+  const id=x=>D.lista(sql,yo(1)).find(l=>l.nombre===x),chat=(tel,nombre,M,anuncio='')=>M.forEach(([de,h,texto])=>D.recibir(sql,{wa:'d'+ ++n,de,telefono:tel,waId:'',nombre,tipo:'text',texto,creado:T0-h*H,anuncio},T0-h*H));
+  const de=x=>id(x).telefono;
+  chat(de('Óscar Pineda'),'',[['cliente',190,'Buenas, me recomendó mi primo. Quiero dos boletos a Miami.'],['equipo',189.4,'Hola Óscar, con gusto. ¿Qué fechas tienes en mente?'],['cliente',188,'Del 27 de enero al 3 de febrero'],['equipo',26,'Te envié la cotización en PDF.'],['cliente',.6,'Me parece bien. ¿Cómo hago el depósito para apartar?']]);
+  chat(de('Marta Lobo'),'',[['cliente',46,'Hola, ¿ayudan con la visa americana?'],['equipo',45.2,'Hola Marta, sí. Te orientamos con los documentos. La decisión es del consulado.'],['cliente',1.3,'Ya me la negaron una vez, ¿puedo volver a intentar?']]);
+  chat(de('Luis Zelaya'),'',[['cliente',260,'Precio del paquete a Roatán para 4'],['equipo',258,'Hola Luis, claro. ¿Desde qué ciudad salen?'],['cliente',210,'De Tegucigalpa. Lo voy a pensar'],['equipo',200,'Con gusto, quedo atento.']]);
+  chat('50455550191','Daniela Rivas',[['cliente',4.8,'¡Hola! Vi el anuncio de Punta Cana, ¿cuánto cuesta para dos?']],'Punta Cana todo incluido');
+  chat('50455550192','Kevin Orellana',[['cliente',.2,'Buenas, ¿tienen vuelos a San Salvador?']]);
+  const hoy=(x,tipo,texto,para)=>D.actividad(sql,yo(1),id(x).id,{tipo,texto,para},T0-20*H);
+  hoy('Familia Andino','llamada','Llamar para resolver dudas del itinerario',T0-2*H);hoy('Karla Mejía','tarea','Enviar cotización con dos hoteles',T0+3*H);hoy('José Bú','tarea','Cobrar el saldo antes de emitir',T0+2*DIA);hoy('Familia Andino','nota','Viajan 4 adultos y prefieren salir en junio');
+  D.crear(EMP[1].sql,{id:1,rol:'admin',equipo:[1]},{persona:{nombre:'Cliente de ejemplo',telefono:'5555-0199'},titulo:'Primera compra',valor:2500,origen:'Instagram'},T0-DIA);
+})();
+
+const copia=x=>JSON.parse(JSON.stringify(x));let wa=false;
+const estadoWa=()=>({conectado:wa,numero:'+504 5555-0100',nombre:'Número de ejemplo',ultimo:T0-12*6e4,aviso:'https://tu-dominio.com/webhooks/whatsapp',servidor:true});
+const sesion=()=>({yo:{...PERSONAS[0],plataforma:true,temporal:false,rol:E.equipo[0].rol},empresa:{id:E.id,nombre:E.nombre},empresas:EMP.filter(e=>e.activa&&e.equipo.includes(PERSONAS[0])).map(e=>({id:e.id,nombre:e.nombre})),equipo:E.equipo});
+function responde(ruta,m,d){
+  const[a,b,c]=ruta.split('/');
+  if(a==='sesion')return dentro?sesion():{yo:null};
+  if(a==='entrar'){dentro=true;return{}}if(a==='salir'){dentro=false;return{}}if(a==='clave')return{};
+  if(a==='empresa'){E=EMP.find(e=>e.id===d.id);return{}}
+  if(a==='empresas'){
+    if(m==='POST'){if(EMP.some(e=>e.nombre.toLowerCase()===d.nombre.toLowerCase()))throw new D.Falla('empresaExiste');const ya=d.admin.correo.toLowerCase()===PERSONAS[0].correo;EMP.push({id:'e'+ ++n,nombre:d.nombre,plantilla:d.plantilla,equipo:[ya?PERSONAS[0]:{id:100+n,...d.admin,clave:undefined,rol:'admin',activo:true}],sql:base(d.plantilla),activa:true,creado:Date.now()})}
+    if(m==='PUT')EMP.find(e=>e.id===b).activa=d.activa;
+    return{empresas:EMP.map(e=>({id:e.id,nombre:e.nombre,activa:e.activa,creado:e.creado,usuarios:e.equipo.length,whatsapp:e.id==='fly'&&wa?estadoWa().numero:null})),plantillas:Object.entries(PLANTILLAS).map(([id,p])=>({id,nombre:p.nombre}))};
+  }
+  if(a==='equipo'){
+    if(m==='POST'){if(E.equipo.some(u=>u.correo===d.correo))throw new D.Falla('yaEsta');E.equipo.push({id:100+ ++n,nombre:d.nombre,correo:d.correo,rol:d.rol,activo:true})}
+    if(m==='PUT'){const u=E.equipo.find(u=>u.id===+b);if('activo'in d)u.activo=d.activo;if(d.rol)u.rol=d.rol}return{equipo:E.equipo};
+  }
+  if(a==='whatsapp'){if(m==='PUT')wa=true;if(m==='DELETE')wa=false;return estadoWa()}
+  const yo={id:1,rol:'admin',equipo:E.equipo.filter(u=>u.activo).map(u=>u.id)};
+  if(a==='leads'&&c==='mensajes'){const e=D.porEnviar(E.sql,yo,b,d,Date.now());D.enviado(E.sql,yo,e,'d'+ ++n,Date.now());return D.detalle(E.sql,yo,b,Date.now())}
+  return atender(E.sql,yo,m,ruta,d);
+}
+export async function api(ruta,metodo='GET',cuerpo){try{return copia(responde(ruta,metodo,cuerpo&&copia(cuerpo)))}catch(e){if(e instanceof D.Falla)throw{error:e.codigo,campo:e.campo};console.error(e);throw{error:'interno'}}}

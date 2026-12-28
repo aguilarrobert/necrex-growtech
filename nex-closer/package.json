@@ -1,0 +1,11 @@
+{
+  "name": "nex-closer",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "test": "node --test pruebas/*.test.mjs",
+    "demo": "node demo/construir.mjs"
+  },
+  "devDependencies": { "sql.js": "1.13.0", "wrangler": "4.177.0" }
+}

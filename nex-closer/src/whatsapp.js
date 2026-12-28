@@ -1,0 +1,47 @@
+/* WHATSAPP CLOUD API: leer los avisos de Meta y enviar mensajes.
+   https://developers.facebook.com/documentation/business-messaging/whatsapp */
+import {Falla} from './nucleo/datos.js';
+const NOMBRES={image:'Foto',video:'Video',audio:'Audio',document:'Documento',sticker:'Sticker',location:'Ubicación',contacts:'Contacto',reaction:'Reacción',order:'Pedido'};
+const ESTADO={sent:'enviado',delivered:'entregado',read:'leido',failed:'fallo'};
+const digitos=x=>String(x||'').replace(/\D/g,'');
+function contenido(m){
+  const x=m[m.type]||{};
+  if(m.type==='text')return x.body||'';
+  if(m.type==='button')return x.text||'';
+  if(m.type==='interactive')return(x.button_reply||x.list_reply||{}).title||'Respuesta';
+  if(m.type==='reaction')return x.emoji?'Reaccionó con '+x.emoji:'Quitó su reacción';
+  return`[${NOMBRES[m.type]||'Mensaje que no se puede mostrar'}]${x.caption?' '+x.caption:x.filename?' '+x.filename:''}`;
+}
+/* un aviso puede traer varios mensajes de varios números. Devuelve [{numero,mensajes,estados}] */
+export function leerAviso(aviso){
+  const R=[];if(!aviso||aviso.object!=='whatsapp_business_account')return R;
+  for(const e of aviso.entry||[])for(const{field,value:v}of e.changes||[]){
+    const numero=v&&v.metadata&&String(v.metadata.phone_number_id||'');if(!numero||!['messages','smb_message_echoes'].includes(field))continue;
+    const mensajes=[],base=m=>({wa:m.id,tipo:m.type||'unknown',texto:contenido(m).slice(0,4096),creado:+m.timestamp*1000||0});
+    for(const m of v.messages||[]){
+      if(!m.id||m.type==='system'||m.group_id)continue;
+      /* si el cliente usa nombre de usuario, WhatsApp puede no mandar el teléfono: queda su identificador */
+      const waId=m.from_user_id||'',tel=digitos(m.from),c=(v.contacts||[]).find(c=>(tel&&digitos(c.wa_id)===tel)||(waId&&c.user_id===waId))||{},r=m.referral;
+      mensajes.push({...base(m),de:'cliente',telefono:tel,waId,nombre:String((c.profile||{}).name||'').slice(0,80),anuncio:r?String(r.headline||r.source_id||'sin título').slice(0,200):''});
+    }
+    /* lo que el equipo contestó desde el celular, cuando el número también sigue en WhatsApp Business */
+    for(const m of v.message_echoes||[])if(m.id&&!['revoke','edit'].includes(m.type))mensajes.push({...base(m),de:'equipo',telefono:digitos(m.to),waId:m.to_user_id||'',nombre:'',anuncio:''});
+    const estados=(v.statuses||[]).filter(s=>s.id&&ESTADO[s.status]).map(s=>({wa:s.id,estado:ESTADO[s.status]}));
+    if(mensajes.length||estados.length)R.push({numero,mensajes,estados});
+  }
+  return R;
+}
+async function graph(env,ruta,token,cuerpo){
+  let r,j={};try{r=await fetch(`${env.GRAPH_URL}/${ruta}`,{method:cuerpo?'POST':'GET',signal:AbortSignal.timeout(15000),headers:{Authorization:'Bearer '+token,...(cuerpo?{'Content-Type':'application/json'}:{})},body:cuerpo?JSON.stringify(cuerpo):undefined});j=await r.json()}catch{throw new Falla('metaNoResponde',502)}
+  if(!r.ok){const e=j.error||{};console.error('graph',ruta.split('?')[0],r.status,e.code,e.error_subcode,e.message);throw new Falla(e.code===190?'metaClave':e.code===131047?'fueraDeVentana':'metaRechazo',502)}
+  return j;
+}
+/* comprueba que la clave abre ese número y pide a Meta que mande los avisos de la cuenta */
+export async function conectar(env,{numero,cuenta,token}){
+  const j=await graph(env,`${numero}?fields=display_phone_number,verified_name`,token);await graph(env,`${cuenta}/subscribed_apps`,token,{});
+  return{visible:String(j.display_phone_number||''),nombre:String(j.verified_name||'')};
+}
+export async function enviar(env,{numero,token},{telefono,waId,texto}){
+  const j=await graph(env,`${numero}/messages`,token,{messaging_product:'whatsapp',recipient_type:'individual',...(telefono?{to:telefono}:{recipient:waId}),type:'text',text:{body:texto}});
+  const id=j.messages&&j.messages[0]&&j.messages[0].id;if(!id)throw new Falla('metaRechazo',502);return id;
+}

@@ -1,0 +1,37 @@
+/* Prueba el servidor completo con un Meta de mentira en :9912.
+   Uso: npm run dev (con .dev.vars de prueba) y luego: node pruebas/servidor.mjs http://localhost:8787 CLAVE_INICIAL */
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import {createHmac} from 'node:crypto';
+const [B,CLAVE]=process.argv.slice(2),META=[];let modo='ok';
+const meta=http.createServer((q,r)=>{let t='';q.on('data',x=>t+=x).on('end',()=>{META.push({ruta:q.url,clave:q.headers.authorization,cuerpo:t&&JSON.parse(t)});const d=(s,j)=>{r.writeHead(s,{'Content-Type':'application/json'});r.end(JSON.stringify(j))};if(modo==='clave')return d(401,{error:{code:190,message:'x'}});if(q.url.includes('fields='))return d(200,{display_phone_number:'+504 8844-1594',verified_name:'Fly'});if(q.url.includes('subscribed_apps'))return d(200,{success:true});d(200,{messages:[{id:'wamid.S'+META.length}]})})}).listen(9912);
+const persona=()=>{let g='';return async(ruta,m='GET',d,h={})=>{const x=await fetch(B+'/api/'+ruta,{method:m,headers:{Origin:B,Cookie:g,...(d?{'Content-Type':'application/json'}:{}),...h},body:d&&JSON.stringify(d)}),sc=x.headers.get('set-cookie');if(sc)g=sc.split(';')[0];return{s:x.status,j:await x.json(),sc}}};
+const ok=t=>console.log('✔',t),R=persona(),ANA=persona(),BON=persona();let r;
+for(const x of['leads','inicio','metricas/30','ajustes','equipo','empresas','whatsapp'])assert.equal((await persona()(x)).s,401);ok('sin sesión no se ve nada');
+assert.equal((await fetch(B+'/')).status,200);assert.equal((await fetch(B+'/src/index.js')).status,404);assert.match((await fetch(B+'/')).headers.get('content-security-policy'),/frame-ancestors 'none'/);ok('el código del servidor no se descarga');
+assert.equal((await R('entrar','POST',{correo:'admin@nexcra.local',clave:CLAVE},{Origin:'https://otra.com'})).s,403);assert.equal((await R('entrar','POST',{correo:'admin@nexcra.local',clave:'mala'})).s,401);assert.equal((await R('entrar','POST',{correo:'nadie@x.com',clave:'mala'})).s,401);
+r=await R('entrar','POST',{correo:'Admin@nexcra.local ',clave:CLAVE});assert.equal(r.s,200);assert.match(r.sc,/^__Host-.*HttpOnly; Secure; SameSite=Lax/);ok('entra solo con la clave correcta y desde nuestra página');
+r=await R('sesion');assert.deepEqual([r.j.yo.rol,r.j.yo.plataforma,r.j.empresa.nombre],['admin',true,'Fly & Explore']);
+r=await R('ajustes');assert.ok(r.j.etapas.some(e=>e.nombre==='Cotizada'));
+r=await R('leads','POST',{persona:{nombre:'Karla <b>Mejía',telefono:'9999-0000'},valor:500});assert.equal(r.s,200);const lead=r.j.lead.id;ok('guarda un lead');
+r=await R('equipo','POST',{nombre:'Ana Paz',correo:'ana@fly.com',clave:'temporal-ana-1',rol:'vendedor'});const ana=r.j.equipo.find(u=>u.correo==='ana@fly.com').id;
+await ANA('entrar','POST',{correo:'ana@fly.com',clave:'temporal-ana-1'});assert.equal((await ANA('leads')).j.error,'cambiaClave');assert.equal((await ANA('clave','POST',{actual:'temporal-ana-1',clave:'corta'})).j.error,'claveDebil');assert.equal((await ANA('clave','POST',{actual:'temporal-ana-1',clave:'mi-clave-nueva'})).s,200);
+assert.equal((await ANA('leads')).j.leads.length,0);assert.equal((await ANA('leads/'+lead)).s,404);for(const[x,m,d]of[['empresas'],['whatsapp'],['equipo','POST',{}],['equipo/1','PUT',{activo:false}],['ajustes','PUT',{moneda:'HNL'}],['leads/'+lead,'DELETE']])assert.ok([403,404].includes((await ANA(x,m,d)).s),x);ok('una vendedora cambia su clave temporal y no ve lo ajeno ni lo de administrador');
+r=await R('empresas','POST',{nombre:'Bongo',plantilla:'general',admin:{nombre:'Dueño Bongo',correo:'b@bongo.com',clave:'temporal-bongo'}});assert.equal(r.s,200);
+assert.equal((await R('empresas','POST',{nombre:'bongo',plantilla:'general',admin:{nombre:'Dueño Bongo',correo:'c@bongo.com',clave:'temporal-bongo'}})).j.error,'empresaExiste');
+await BON('entrar','POST',{correo:'b@bongo.com',clave:'temporal-bongo'});await BON('clave','POST',{actual:'temporal-bongo',clave:'clave-de-bongo'});assert.equal((await BON('leads')).j.leads.length,0);assert.equal((await BON('leads/'+lead)).s,404);assert.equal((await BON('ajustes')).j.moneda,'HNL');
+assert.equal((await BON('empresa','PUT',{id:(await R('sesion')).j.empresa.id})).s,403);assert.equal((await BON('empresas')).s,403);ok('cada empresa ve solo lo suyo');
+await BON('equipo','POST',{nombre:'Ana',correo:'ana@fly.com',clave:'robo-de-clave-1',rol:'vendedor'});assert.equal((await BON('equipo/'+ana,'PUT',{clave:'robo-de-clave-2'})).j.error,'claveAjena');assert.equal((await BON('equipo/1','PUT',{clave:'robo-de-clave-2'})).j.error,'permiso');ok('una empresa no puede tomar la cuenta de alguien de otra');
+modo='clave';assert.equal((await R('whatsapp','PUT',{numero:'77700000001',cuenta:'88800000001',token:'EAAxxxxxxxxxxxxxxxxxxxxx'})).j.error,'metaClave');modo='ok';
+assert.equal((await R('leads/'+lead+'/mensajes','POST',{texto:'hola'})).j.error,'fueraDeVentana');
+r=await R('whatsapp','PUT',{numero:'77700000001',cuenta:'88800000001',token:'EAAxxxxxxxxxxxxxxxxxxxxx'});assert.equal(r.j.numero,'+504 8844-1594');assert.ok(!JSON.stringify(r.j).includes('EAA'));assert.ok(META.some(x=>x.ruta==='/88800000001/subscribed_apps'));
+assert.equal((await BON('whatsapp','PUT',{numero:'77700000001',cuenta:'88800000001',token:'EAAxxxxxxxxxxxxxxxxxxxxx'})).j.error,'numeroOcupado');ok('conecta WhatsApp, no devuelve la clave y no deja repetir el número');
+const W=B+'/webhooks/whatsapp',av=t=>fetch(W+`?hub.mode=subscribe&hub.verify_token=${t}&hub.challenge=123`);assert.equal((await av('no')).status,403);assert.equal(await(await av('verifica-prueba')).text(),'123');
+const manda=(d,s='secreto-prueba')=>{const t=JSON.stringify(d);return fetch(W,{method:'POST',body:t,headers:{'X-Hub-Signature-256':'sha256='+createHmac('sha256',s).update(t).digest('hex')}})};
+const msj=(n,id)=>({object:'whatsapp_business_account',entry:[{changes:[{field:'messages',value:{metadata:{phone_number_id:n},contacts:[{profile:{name:'Daniela'},wa_id:'50488880000'}],messages:[{from:'50488880000',id,timestamp:String(Math.floor(Date.now()/1000)),type:'text',text:{body:'¿Precio a Roatán?'}}]}}]}]});
+assert.equal((await manda(msj('77700000001','w1'),'falso')).status,401);assert.equal((await manda(msj('77700000001','w1'))).status,200);assert.equal((await manda(msj('77700000001','w1'))).status,200);assert.equal((await manda(msj('999','w9'))).status,200);
+r=await R('leads');const d=r.j.leads.filter(l=>l.nombre==='Daniela');assert.equal(d.length,1);assert.equal((await BON('leads')).j.leads.length,0);ok('un mensaje firmado crea el lead en su empresa, una sola vez; uno falso se rechaza');
+r=await R(`leads/${d[0].id}/mensajes`,'POST',{texto:'Hola, Daniela'});assert.equal(r.j.mensajes.at(-1).texto,'Hola, Daniela');const S=META.at(-1);assert.deepEqual([S.ruta,S.cuerpo.to,S.clave],['/77700000001/messages','50488880000','Bearer EAAxxxxxxxxxxxxxxxxxxxxx']);ok('responde por WhatsApp desde el lead');
+assert.equal((await R('inicio')).j.metricas.ahora.nuevos,2);
+assert.equal((await R('salir','POST',{})).s,200);assert.equal((await R('leads')).s,401);const X=persona();for(let i=0;i<5;i++)await X('entrar','POST',{correo:'ana@fly.com',clave:'x'+i});assert.equal((await X('entrar','POST',{correo:'ana@fly.com',clave:'mi-clave-nueva'})).s,429);ok('cierra sesión y frena a quien adivina claves');
+meta.close();process.exit(0);

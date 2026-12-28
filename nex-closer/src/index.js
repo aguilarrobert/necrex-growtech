@@ -1,0 +1,102 @@
+/* SERVIDOR DE NEX CLOSER. Revisa quién pide, y lo manda a la central o a la base de su empresa. */
+import {Central} from './central.js';
+import {Empresa} from './empresa.js';
+import {Falla,texto} from './nucleo/datos.js';
+import {PLANTILLAS} from './nucleo/plantillas.js';
+import {cifrar,descifrar,firmaValida,mismoTexto} from './seguridad.js';
+import {conectar,enviar,leerAviso} from './whatsapp.js';
+export {Central,Empresa};
+const SEG={'Content-Security-Policy':"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",'X-Frame-Options':'DENY','X-Content-Type-Options':'nosniff','Referrer-Policy':'same-origin','X-Robots-Tag':'noindex, nofollow','Strict-Transport-Security':'max-age=31536000','Permissions-Policy':'camera=(), microphone=(), geolocation=()'};
+const GALLETA='__Host-nex_closer';
+const json=(d,estado=200,h={})=>new Response(JSON.stringify(d),{status:estado,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store',...SEG,...h}});
+const poner=(t,seg)=>({'Set-Cookie':`${GALLETA}=${t}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${seg}`});
+const token=r=>(new RegExp(`(?:^|;\\s*)${GALLETA}=([\\w-]{20,80})`).exec(r.headers.get('Cookie')||'')||[])[1]||'';
+const abrir=r=>{if(r.falla)throw new Falla(r.falla.codigo,r.falla.estado,r.falla.campo);return r.bien};
+const bien=r=>{if(r.error)throw new Falla(r.error,r.error==='permiso'?403:409);return r};
+async function leer(req){
+  if(!/^application\/json/.test(req.headers.get('Content-Type')||''))throw new Falla('formato');const t=await req.text();if(t.length>60000)throw new Falla('grande',413);
+  try{const j=JSON.parse(t);if(j&&typeof j==='object'&&!Array.isArray(j))return j}catch{}throw new Falla('formato');
+}
+const correoBueno=x=>{const c=texto(x,120).toLowerCase();if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(c))throw new Falla('correo',400,'correo');return c};
+const nombreBueno=(x,campo='nombre')=>{const n=texto(x,80);if(n.length<2)throw new Falla('nombre',400,campo);return n};
+const claveBuena=x=>{const c=String(x??'');if(c.length<10||c.length>200)throw new Falla('claveDebil',400,'clave');return c};
+const rolBueno=x=>{if(!['admin','vendedor'].includes(x))throw new Falla('opcion',400,'rol');return x};
+
+export default{
+  async fetch(req,env){
+    const u=new URL(req.url),C=env.CENTRAL.get(env.CENTRAL.idFromName('central'));
+    try{
+      if(u.pathname==='/webhooks/whatsapp')return await avisos(req,u,env,C);
+      if(!u.pathname.startsWith('/api/')){const r=await env.ASSETS.fetch(req),h=new Headers(r.headers);for(const k in SEG)h.set(k,SEG[k]);return new Response(r.body,{status:r.status,headers:h})}
+      return await api(req,u,env,C);
+    }catch(e){
+      if(e instanceof Falla)return json({error:e.codigo,campo:e.campo},e.estado);
+      console.error(u.pathname,e&&e.stack);return json({error:'interno'},500);
+    }
+  }
+};
+
+async function api(req,u,env,C){
+  const ruta=u.pathname.slice(5).replace(/\/+$/,''),m=req.method,[a,b,c]=ruta.split('/');
+  /* solo se aceptan cambios que vengan de nuestra propia página */
+  if(m!=='GET'&&req.headers.get('Origin')!==u.origin)return json({error:'origen'},403);
+  if(ruta==='entrar'&&m==='POST'){
+    const d=await leer(req),clave=String(d.clave??''),mail=texto(d.correo,120).toLowerCase();if(!mail||!clave||clave.length>200)return json({error:'incorrecto'},401);
+    const r=await C.entrar(mail,clave,req.headers.get('CF-Connecting-IP')||'local');if(r.token)return json({ok:true},200,poner(r.token,43200));
+    return json(r,{bloqueado:429,sinActivar:503,sinEmpresa:403}[r.error]||401);
+  }
+  const tk=token(req),yo=await C.sesion(tk);
+  if(ruta==='sesion'&&m==='GET')return json(yo?{yo:{id:yo.id,nombre:yo.nombre,correo:yo.correo,rol:yo.rol,plataforma:yo.plataforma,temporal:yo.temporal},empresa:yo.empresa,empresas:yo.empresas,equipo:yo.temporal?[]:await C.equipo(yo.empresa.id)}:{yo:null});
+  if(!yo)return json({error:'sesion'},401);
+  if(ruta==='salir'&&m==='POST'){await C.salir(tk);return json({ok:true},200,poner('',0))}
+  if(ruta==='clave'&&m==='POST'){const d=await leer(req),r=bien(await C.cambiarClave(yo.id,yo.empresa.id,String(d.actual??'').slice(0,200),claveBuena(d.clave)));return json({ok:true},200,poner(r.token,43200))}
+  if(yo.temporal)return json({error:'cambiaClave'},403);                 // antes de ver datos, cambia la contraseña que le dieron
+  const admin=()=>{if(yo.rol!=='admin')throw new Falla('permiso',403)},nexcra=()=>{if(!yo.plataforma)throw new Falla('permiso',403)};
+
+  if(ruta==='empresa'&&m==='PUT'){if(!(await C.cambiarEmpresa(tk,yo.id,String((await leer(req)).id))))throw new Falla('permiso',403);return json({ok:true})}
+  if(a==='empresas'){
+    nexcra();
+    if(!b&&m==='POST'){const d=await leer(req),p=d.admin||{};if(!PLANTILLAS[d.plantilla])throw new Falla('opcion',400,'plantilla');const r=bien(await C.crearEmpresa(nombreBueno(d.nombre,'empresa'),d.plantilla,{correo:correoBueno(p.correo),nombre:nombreBueno(p.nombre),clave:claveBuena(p.clave)}));return json({ya:r.ya,empresas:await C.empresas()})}
+    if(b&&m==='PUT'){if(b===yo.empresa.id)throw new Falla('permiso',403);await C.activarEmpresa(b,!!(await leer(req)).activa)}else if(b||m!=='GET')throw new Falla('noExiste',404);
+    return json({empresas:await C.empresas(),plantillas:Object.entries(PLANTILLAS).map(([id,p])=>({id,nombre:p.nombre}))});
+  }
+  if(a==='equipo'){
+    let r={};if(!b&&m==='POST'){admin();const d=await leer(req);r=bien(await C.sumar(yo.empresa.id,{correo:correoBueno(d.correo),nombre:nombreBueno(d.nombre),clave:claveBuena(d.clave),rol:rolBueno(d.rol)}))}
+    else if(b&&m==='PUT'){admin();const d=await leer(req),s={};if('activo'in d)s.activo=!!d.activo;if('rol'in d)s.rol=rolBueno(d.rol);if('clave'in d)s.clave=claveBuena(d.clave);bien(await C.cambiarMiembro(yo.empresa.id,yo.id,+b,s))}
+    else if(b||m!=='GET')throw new Falla('noExiste',404);
+    return json({ya:!!r.ya,equipo:await C.equipo(yo.empresa.id)});
+  }
+  if(ruta==='whatsapp'){
+    admin();
+    if(m==='PUT'){
+      const d=await leer(req),numero=texto(d.numero,30),cuenta=texto(d.cuenta,30),clave=texto(d.token,1000);if(!env.CLAVE_CIFRADO)throw new Falla('faltaServidor',503);
+      if(!/^\d{8,30}$/.test(numero))throw new Falla('numero',400,'numero');if(!/^\d{8,30}$/.test(cuenta))throw new Falla('numero',400,'cuenta');if(!/^[\w-]{20,}$/.test(clave))throw new Falla('metaClave',400,'token');
+      const w=await conectar(env,{numero,cuenta,token:clave});if(!(await C.ponerNumero(yo.empresa.id,{numero,cuenta,clave:await cifrar(clave,env.CLAVE_CIFRADO),...w})))throw new Falla('numeroOcupado',409,'numero');
+    }else if(m==='DELETE')await C.quitarNumero(yo.empresa.id);else if(m!=='GET')throw new Falla('noExiste',404);
+    const w=await C.numeroDe(yo.empresa.id);
+    return json({conectado:!!w,numero:w?w.visible:'',nombre:w?w.nombre:'',ultimo:w?w.ultimo:null,aviso:u.origin+'/webhooks/whatsapp',servidor:!!(env.CLAVE_CIFRADO&&env.WHATSAPP_APP_SECRET&&env.WHATSAPP_VERIFY_TOKEN)});
+  }
+
+  const B=env.EMPRESA.get(env.EMPRESA.idFromName(yo.empresa.id)),quien={id:yo.id,rol:yo.rol,equipo:yo.equipo};
+  if(a==='leads'&&b&&c==='mensajes'&&m==='POST'){
+    const e=abrir(await B.porEnviar(quien,b,await leer(req))),w=await C.numeroDe(yo.empresa.id);if(!w)throw new Falla('sinWhatsapp',409);
+    return json(await B.enviado(quien,e,await enviar(env,{numero:w.numero,token:await descifrar(w.clave,env.CLAVE_CIFRADO)},e)));
+  }
+  return json(abrir(await B.pedir(quien,m,ruta,['POST','PUT'].includes(m)?await leer(req):null)));
+}
+
+/* ---------- avisos de Meta ---------- */
+async function avisos(req,u,env,C){
+  if(req.method==='GET'){
+    const p=u.searchParams,bueno=env.WHATSAPP_VERIFY_TOKEN&&p.get('hub.mode')==='subscribe'&&await mismoTexto(p.get('hub.verify_token')||'',env.WHATSAPP_VERIFY_TOKEN);
+    return bueno?new Response(p.get('hub.challenge')||'',{headers:{'Content-Type':'text/plain','X-Content-Type-Options':'nosniff'}}):new Response('No',{status:403});
+  }
+  if(req.method!=='POST')return new Response('No',{status:405});
+  if(!env.WHATSAPP_APP_SECRET)return new Response('Falta configurar',{status:503});
+  if(+(req.headers.get('Content-Length')||0)>4e6)return new Response('No',{status:413});
+  const cuerpo=await req.arrayBuffer();if(!(await firmaValida(cuerpo,req.headers.get('X-Hub-Signature-256'),env.WHATSAPP_APP_SECRET)))return new Response('No',{status:401});
+  let j;try{j=JSON.parse(new TextDecoder().decode(cuerpo))}catch{return new Response('No',{status:400})}
+  /* si algo falla se responde 500 y Meta lo vuelve a mandar; los repetidos no se guardan dos veces */
+  for(const x of leerAviso(j)){const id=await C.empresaDe(x.numero);if(id)await env.EMPRESA.get(env.EMPRESA.idFromName(id)).aviso(x);else console.warn('aviso de un número sin empresa')}
+  return new Response('ok');
+}

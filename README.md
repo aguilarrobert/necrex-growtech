@@ -1,4 +1,9 @@
-# Nex CLOSER, CRM con chats de NEXCRA TECH
+# NEXCRA
+
+- [`nex-closer/`](nex-closer/README.md): Nex CLOSER, el CRM de ventas con WhatsApp.
+- `crm/`: primer prototipo para Fly & Explore, solo en el navegador. Queda como referencia.
+
+## Prototipo `crm/`
 
 Versión de prueba para Fly & Explore. Funciona en el navegador con clientes inventados y **no está conectada a WhatsApp**.
 
