@@ -26,7 +26,7 @@ export class Central extends DurableObject{
     if(this.veces(kU,BLOQUEO)>=5||this.veces(kI,H)>=20||this.veces(kG,H)>=60)return{error:'bloqueado'};
     /* se anota antes de verificar, para que intentos simultáneos no se salten el límite */
     this.anota(kU);this.anota(kI);this.anota(kG);
-    const primero=String(this.env.CORREO_INICIAL||'').toLowerCase(),sem=this.env.CLAVE_INICIAL||'';let u=this.uno('SELECT * FROM usuarios WHERE correo=?',correo),bien=false;
+    const primero=String(this.env.CORREO_INICIAL||'').trim().toLowerCase(),sem=this.env.CLAVE_INICIAL||'';let u=this.uno('SELECT * FROM usuarios WHERE correo=?',correo),bien=false;
     if((!primero||!sem)&&!this.uno('SELECT 1 x FROM usuarios'))return{error:'sinActivar'};
     if(correo===primero&&sem&&(!u||!u.semilla||!(await verificar(sem,u.semilla)))){
       /* primera vez, o cambiaron el secreto CLAVE_INICIAL para recuperar el acceso */
