@@ -3,7 +3,7 @@
    Así corre igual en el servidor, en las pruebas y en la vista de demostración.
    La forma de los datos sigue la de Krayin CRM (licencia MIT); el código es propio. El dinero va en centavos. */
 import {PLANTILLAS} from './plantillas.js';
-import {INICIAL,ajusteAuto,avanza,callar} from './asistente.js';
+import {activa,INICIAL,ajusteAuto,avanza,callar} from './asistente.js';
 export const MIN=6e4,HORA=36e5,DIA=864e5;
 
 export class Falla extends Error{constructor(codigo,estado=400,campo=''){super(codigo);Object.assign(this,{codigo,estado,campo})}}
@@ -80,7 +80,7 @@ export function detalle(sql,yo,id,ahora){
   const l=leadDe(sql,yo,id),persona=uno(sql,'SELECT id,nombre,telefono,correo,negocio,asesor,wa_id IS NOT NULL porId FROM personas WHERE id=?',l.persona),
     leer=leeChat(yo,persona.asesor),plata=x=>({...x,valor:veDinero(yo)?x.valor:null}),
     mensajes=!leer?[]:sql('SELECT * FROM (SELECT id,de,tipo,texto,estado,autor,creado FROM mensajes WHERE persona=? ORDER BY creado DESC,id DESC LIMIT 200) ORDER BY creado,id',l.persona);
-  return{lead:plata(l),persona,mensajes,auto:(uno(sql,'SELECT estado FROM asistente WHERE lead=?',l.id)||{}).estado||null,chat:{leer,escribir:!ajeno(yo,persona.asesor)},ventana:leer?ventana(sql,l.persona,ahora):0,actividades:sql('SELECT id,tipo,texto,para,hecha,autor,creado FROM actividades WHERE lead=? ORDER BY creado DESC,id DESC LIMIT 300',l.id),
+  return{lead:plata(l),persona,mensajes,auto:(a=>a?a.estado:null)(uno(sql,'SELECT estado FROM asistente WHERE lead=?',l.id)),autoFallo:(a=>a&&a.paso.startsWith('fallo:')?a.paso.slice(6):'')(uno(sql,'SELECT paso FROM asistente WHERE lead=?',l.id)),chat:{leer,escribir:!ajeno(yo,persona.asesor)},ventana:leer?ventana(sql,l.persona,ahora):0,actividades:sql('SELECT id,tipo,texto,para,hecha,autor,creado FROM actividades WHERE lead=? ORDER BY creado DESC,id DESC LIMIT 300',l.id),
     otros:sql(`SELECT l.id,l.titulo,l.etapa,l.valor FROM leads l WHERE l.persona=?3 AND l.id<>?4 AND ${VE} ORDER BY l.creado DESC LIMIT 20`,...ve(yo),l.persona,l.id).map(plata)};
 }
 export const anota=(sql,lead,tipo,texto,autor,ahora,para=null)=>{sql('INSERT INTO actividades(lead,tipo,texto,para,autor,creado) VALUES(?,?,?,?,?,?)',lead,tipo,texto,para,autor,ahora);return nuevoId(sql)};
@@ -114,7 +114,7 @@ export function cambiar(sql,yo,id,d,ahora){
   }
   const q={};
   /* en una venta abierta, quien queda de responsable pasa a ser el asesor del cliente; en una cerrada solo cambia a quién se le cuenta */
-  if('responsable'in s&&A.etapas.find(e=>e.id===(s.etapa||l.etapa)).tipo==='abierta')q.asesor=s.responsable;
+  if('responsable'in s&&A.etapas.find(e=>e.id===(s.etapa||l.etapa)).tipo==='abierta'){q.asesor=s.responsable;if(s.responsable)callar(sql,l.persona)}
   if(P&&typeof P==='object'){
     noAjeno(yo,asesorDe(sql,l.persona));
     if('nombre'in P){q.nombre=texto(P.nombre,80);if(q.nombre.length<2)throw new Falla('nombre',400,'nombre')}
@@ -127,7 +127,7 @@ export function cambiar(sql,yo,id,d,ahora){
 /* el administrador toma al cliente: pasa a ser su asesor y responsable de sus ventas abiertas. Las cerradas quedan a nombre de quien las hizo */
 export function tomar(sql,yo,id,ahora){soloAdmin(yo);const l=leadDe(sql,yo,id);asigna(sql,yo,l.persona,true,ahora);anota(sql,l.id,'sistema','Tomó la atención del cliente',yo.id,ahora)}
 function asigna(sql,yo,persona,todas,ahora){
-  sql('UPDATE personas SET asesor=? WHERE id=?',yo.id,persona);
+  sql('UPDATE personas SET asesor=? WHERE id=?',yo.id,persona);callar(sql,persona);
   sql("UPDATE leads SET responsable=?,movido=? WHERE persona=? AND (?=1 OR responsable IS NULL) AND etapa IN (SELECT id FROM etapas WHERE tipo='abierta')",yo.id,ahora,persona,todas?1:0);
 }
 export function borrar(sql,yo,id){
@@ -208,5 +208,6 @@ export function cotizada(sql,yo,id,d,ahora){
   if(!uno(sql,"SELECT 1 x FROM actividades WHERE lead=? AND hecha=0 AND para>?",l.id,ahora))anota(sql,l.id,'tarea','Dar seguimiento a la cotización',yo.id,ahora,ahora+DIA);
   sql('UPDATE leads SET movido=? WHERE id=?',ahora,l.id);
 }
-/* pausar o reanudar al asistente en un chat */
+/* antes de que el asistente escriba, a pedido de alguien del equipo */
+export function activar(sql,yo,id,ahora){const l=leadDe(sql,yo,id);noAjeno(yo,asesorDe(sql,l.persona));if(!ventana(sql,l.persona,ahora))throw new Falla('fueraDeVentana',409);return activa(sql,l.id,ahora)}
 export function pausar(sql,yo,id){callar(sql,leadDe(sql,yo,id).persona)}

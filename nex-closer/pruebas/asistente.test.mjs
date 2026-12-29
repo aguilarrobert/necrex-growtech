@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import * as D from '../src/nucleo/datos.js';
-import {atiende,guardaAuto,INICIAL,rotulos} from '../src/nucleo/asistente.js';
+import {atiende,falloAuto,falloEntrega,guardaAuto,INICIAL,rotulos} from '../src/nucleo/asistente.js';
 import {pendientes,metricas} from '../src/nucleo/metricas.js';
 import {leer} from './lector-cabina.mjs';
 const T=Date.UTC(2026,11,29,18),YO={id:1,rol:'admin',equipo:[1,2]};let k=0;
@@ -42,6 +42,16 @@ test('se calla cuando escribe una persona, y no toca a quien no debe',()=>{
   c=arma();D.crear(c.sql,YO,{persona:{nombre:'Kary',telefono:'9999-0000'}},T);assert.equal(c.dice('Hola'),null);
   c=arma(false);assert.equal(c.dice('Hola'),null);assert.equal(c.pend()[0].tipo,'chat');
   c=arma();c.dice('Hola');assert.equal(c.pend(3*D.HORA)[0].tipo,'medias');
+});
+test('atiende leads de antes que nadie contestó, y se activa a mano en los demás',()=>{
+  let c=arma(false);c.dice('Hola');D.cambiarAjustes(c.sql,YO,{auto:{...INICIAL,activo:true,asesor:'Robert'}});assert.match(c.dice('Hola').texto,/Qué necesitas/);
+  c=arma(false);c.dice('Hola');let l=c.lead().id;assert.throws(()=>D.activar(c.sql,YO,l,T+7e4),e=>e.codigo==='autoApagado');D.enviado(c.sql,YO,D.porEnviar(c.sql,YO,l,{texto:'Hola'},T+61000),'y'+ ++k,T+61000);D.cambiarAjustes(c.sql,YO,{auto:{...INICIAL,activo:true,asesor:'Robert'}});assert.equal(c.dice('Hola'),null);
+  assert.match(D.activar(c.sql,YO,l,T+121000).texto,/Qué necesitas/);assert.match(c.dice('Vuelo').texto,/dónde quieres/);assert.throws(()=>D.activar(c.sql,YO,l,T+2*D.DIA),e=>e.codigo==='fueraDeVentana');
+  D.tomar(c.sql,YO,l,T+3e5);assert.equal(c.dice('Cancún'),null);
+});
+test('si Meta no deja contestar, dice por qué y reintenta con el siguiente mensaje',()=>{
+  const c=arma();c.dice('Hola');const l=c.lead().id;falloAuto(c.sql,l,T,'metaDestino');assert.equal(D.detalle(c.sql,YO,l,T).autoFallo,'metaDestino');assert.equal(c.pend()[0].tipo,'chat');assert.match(c.dice('Hola').texto,/Qué necesitas/);assert.equal(D.detalle(c.sql,YO,l,T).autoFallo,'');
+  const wa=c.sql("SELECT wa FROM mensajes WHERE tipo='auto' ORDER BY id DESC")[0].wa;falloEntrega(c.sql,wa,'metaPago',T);assert.equal(D.detalle(c.sql,YO,l,T).autoFallo,'metaPago');
 });
 test('varios mensajes seguidos no se toman como respuestas',()=>{
   const c=arma();c.dice('Hola',{creado:T,llega:T+5000});assert.equal(c.dice('quiero ir a Roatán',{creado:T+1000,llega:T+6000}),null);const r=c.dice('Paquete o tour',{creado:T+20000,llega:T+20500});assert.match(r.texto,/qué ciudad sales/);

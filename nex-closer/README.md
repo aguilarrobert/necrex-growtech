@@ -28,7 +28,7 @@ La forma de los datos (leads, personas, etapas con probabilidad, orígenes, acti
 
 `src/nucleo/asistente.js`. Reglas fijas, sin inteligencia artificial y sin costo por mensaje aparte del de Meta. Viene apagado; el administrador lo enciende en Ajustes.
 
-- Contesta solo a clientes nuevos y sin asesor. Saluda, pide los datos que falten y deja el lead en la etapa de cotizar, con aviso en Inicio.
+- Contesta solo a clientes sin asesor a los que nadie del equipo ha escrito. En los demás chats se puede activar a mano, y el chat explica por qué está callado. Saluda, pide los datos que falten y deja el lead en la etapa de cotizar, con aviso en Inicio.
 - Se calla cuando alguien del equipo escribe (desde Nex CLOSER o desde el celular), cuando el cliente pide una persona, manda audio o fotos, o no se le entiende dos veces.
 - No da precios, no confirma disponibilidad y no promete visas.
 - La cotización la manda una persona desde el lead: por mensaje o con un PDF ya hecho. El PDF pasa a WhatsApp y Nex CLOSER no guarda copia.

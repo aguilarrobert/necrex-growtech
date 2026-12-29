@@ -92,6 +92,12 @@ async function api(req,u,env,C){
     const d=await leer(req),w=await C.numeroDe(yo.empresa.id);if(!w)throw new Falla('sinWhatsapp',409);const e=abrir(await B.porEnviar(quien,b,d));
     return json(await B.enviado(quien,e,await enviar(env,{numero:w.numero,token:await descifrar(w.clave,env.CLAVE_CIFRADO)},e)));
   }
+  /* alguien del equipo le pasa el chat al asistente. Si Meta no deja contestar, el lead muestra por qué */
+  if(a==='leads'&&b&&c==='activar'&&m==='POST'){
+    const w=await C.numeroDe(yo.empresa.id);if(!w)throw new Falla('sinWhatsapp',409);const s=abrir(await B.activar(quien,b));
+    try{await B.autoEnviado(s.lead,s.texto,await enviar(env,{numero:w.numero,token:await descifrar(w.clave,env.CLAVE_CIFRADO)},s))}catch(e){if(!(e instanceof Falla))throw e;await B.autoFallo(s.lead,e.codigo)}
+    return json(abrir(await B.pedir(quien,'GET',`leads/${b}`,null)));
+  }
   /* la cotización formal: un PDF que se manda al cliente */
   if(a==='leads'&&b&&c==='documento'&&m==='POST'){
     if(!/^multipart\/form-data/.test(req.headers.get('Content-Type')||''))throw new Falla('formato');if(!(+req.headers.get('Content-Length')<=11e6))throw new Falla('pdfGrande',413,'pdf');
@@ -126,7 +132,7 @@ async function avisos(req,u,env,C){
     try{contesta=await B.aviso(x)}catch(e){console.error('aviso',e&&e.stack);await C.apunta(id,[{clase:'guardar',detalle:String(e&&e.message||'').slice(0,80)}]);throw e}
     const n=de=>x.mensajes.filter(m=>m.de===de).length,N=[...x.notas];if(n('cliente'))N.push({clase:'mensaje',n:n('cliente')});if(n('equipo'))N.push({clase:'eco',n:n('equipo')});if(x.estados.length)N.push({clase:'estado',n:x.estados.length,detalle:x.estados.at(-1).estado});
     /* lo que contesta el asistente. Si no sale, el chat queda pendiente para una persona; no se le pide a Meta que repita el aviso */
-    if(contesta.length){const w=await C.numeroDe(id),n={numero:w.numero,token:await descifrar(w.clave,env.CLAVE_CIFRADO)};for(const s of contesta)try{await B.autoEnviado(s.lead,s.texto,await enviar(env,n,s))}catch(e){console.error('asistente',e&&(e.codigo||e.stack));await B.autoFallo(s.lead);N.push({clase:'auto',detalle:String(e&&e.codigo||'')})}}
+    if(contesta.length){const w=await C.numeroDe(id),n={numero:w.numero,token:await descifrar(w.clave,env.CLAVE_CIFRADO)};for(const s of contesta)try{await B.autoEnviado(s.lead,s.texto,await enviar(env,n,s))}catch(e){console.error('asistente',e&&(e.codigo||e.stack));await B.autoFallo(s.lead,String(e&&e.codigo||'interno'));N.push({clase:'auto',detalle:String(e&&e.codigo||'')})}}
     if(N.length)await C.apunta(id,N);
   }
   return new Response('ok');

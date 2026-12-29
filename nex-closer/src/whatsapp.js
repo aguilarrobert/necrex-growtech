@@ -3,6 +3,8 @@
 import {Falla} from './nucleo/datos.js';
 const NOMBRES={image:'Foto',video:'Video',audio:'Audio',document:'Documento',sticker:'Sticker',location:'Ubicación',contacts:'Contacto',reaction:'Reacción',order:'Pedido'};
 const ESTADO={sent:'enviado',delivered:'entregado',read:'leido',failed:'fallo'};
+/* 131030: el número de prueba solo le escribe a los celulares registrados en Meta. 131042: falta la forma de pago */
+const MOTIVO={190:'metaClave',131030:'metaDestino',131042:'metaPago',131047:'fueraDeVentana'};
 const digitos=x=>String(x||'').replace(/\D/g,'');
 function contenido(m){
   const x=m[m.type]||{};
@@ -27,7 +29,7 @@ export function leerAviso(aviso){
     }
     /* lo que el equipo contestó desde el celular, cuando el número también sigue en WhatsApp Business */
     for(const m of v.message_echoes||[])if(m.id&&!['revoke','edit'].includes(m.type))mensajes.push({...base(m),de:'equipo',telefono:digitos(m.to),waId:m.to_user_id||'',nombre:'',anuncio:''});
-    const estados=(v.statuses||[]).filter(s=>s.id&&ESTADO[s.status]).map(s=>({wa:s.id,estado:ESTADO[s.status]}));
+    const estados=(v.statuses||[]).filter(s=>s.id&&ESTADO[s.status]).map(s=>({wa:s.id,estado:ESTADO[s.status],motivo:MOTIVO[((s.errors||[])[0]||{}).code]||'metaRechazo'}));
     for(const s of v.statuses||[])if(s.status==='failed')notas.push({clase:'fallo',detalle:String(((s.errors||[])[0]||{}).code||'')});
     for(const x of v.errors||[])notas.push({clase:'meta',detalle:String(x.code||'')});
     if(mensajes.length||estados.length||notas.length)R.push({numero,mensajes,estados,notas});
@@ -44,7 +46,7 @@ async function graph(env,ruta,token,cuerpo,campo=''){
   let r,j={};try{r=await fetch(`${env.GRAPH_URL}/${ruta}`,{method:cuerpo?'POST':'GET',signal:AbortSignal.timeout(forma?60000:15000),headers:{Authorization:'Bearer '+token,...(cuerpo&&!forma?{'Content-Type':'application/json'}:{})},body:forma?cuerpo:cuerpo?JSON.stringify(cuerpo):undefined});j=await r.json()}catch{throw new Falla('metaNoResponde',502)}
   if(!r.ok){const e=j.error||{};console.error('graph',ruta.split('?')[0],r.status,e.code,e.error_subcode,e.message);
     /* 190: clave vencida o incompleta. 3, 10 y 200 a 299: a la clave le falta un permiso. 100: ese identificador no existe o la clave no lo alcanza */
-    if(e.code===190)throw new Falla('metaClave',502,campo&&'token');if(e.code===131047)throw new Falla('fueraDeVentana',502);
+    if(e.code===190)throw new Falla('metaClave',502,campo&&'token');if(e.code!==190&&MOTIVO[e.code])throw new Falla(MOTIVO[e.code],502);
     if(e.code===3||e.code===10||e.code>=200&&e.code<300)throw new Falla('metaPermiso',502,campo&&'token');
     throw new Falla(campo&&e.code===100?{numero:'metaNumero',cuenta:'metaCuenta'}[campo]:'metaRechazo',502,campo)}
   return j;

@@ -1,6 +1,6 @@
 /* ASISTENTE AUTOMÁTICO: saluda, pregunta los datos y deja el lead listo para cotizar. Son reglas fijas, sin IA: no cuesta por uso.
    Nunca da precios, no promete visas y se calla en cuanto una persona del equipo escribe.
-   Solo atiende a clientes nuevos que nadie tiene asignados. Estados: 'pregunta' (está preguntando), 'listo' (falta cotizar), 'persona' (lo sigue el equipo). */
+   Solo atiende a clientes que nadie tiene asignados y a los que nadie ha contestado, o donde alguien del equipo lo activa. Estados: 'pregunta' (está preguntando), 'listo' (falta cotizar), 'persona' (lo sigue el equipo). */
 import {ajustes,anota,Falla,texto} from './datos.js';
 const limpio=x=>String(x||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[*_~]/g,'').trim();
 const mayus=x=>x.charAt(0).toUpperCase()+x.slice(1);
@@ -37,7 +37,7 @@ export function rotulos(t){
 }
 const fila=(sql,lead)=>{const f=sql('SELECT * FROM asistente WHERE lead=?',lead)[0];return f?{...f,datos:JSON.parse(f.datos)}:null};
 const pone=(sql,lead,estado,paso,datos,intentos,ahora)=>sql('INSERT INTO asistente(lead,estado,paso,datos,intentos,preguntado) VALUES(?,?,?,?,?,?) ON CONFLICT(lead) DO UPDATE SET estado=excluded.estado,paso=excluded.paso,datos=excluded.datos,intentos=excluded.intentos,preguntado=excluded.preguntado',lead,estado,paso,JSON.stringify(datos),intentos,ahora);
-export const callar=(sql,persona)=>sql("UPDATE asistente SET estado='persona' WHERE estado<>'persona' AND lead IN (SELECT id FROM leads WHERE persona=?)",persona);
+export const callar=(sql,persona)=>sql("UPDATE asistente SET estado='persona',paso='' WHERE lead IN (SELECT id FROM leads WHERE persona=?)",persona);
 /* solo avanza, y solo si la empresa tiene una etapa con ese nombre */
 export function avanza(sql,lead,nombre,autor,ahora){
   const E=ajustes(sql).etapas,l=sql('SELECT etapa FROM leads WHERE id=?',lead)[0],i=E.findIndex(e=>e.id===l.etapa),j=E.findIndex(e=>e.nombre===nombre);
@@ -46,12 +46,22 @@ export function avanza(sql,lead,nombre,autor,ahora){
 const resumen=d=>Object.keys(ROTULO).filter(k=>d[k]).map(k=>`${ROTULO[k]}: ${d[k]}`).join('\n');
 const rellena=(t,A,d={})=>t.replace(/\{asesor\}/g,A.auto.asesor||'Un asesor').replace(/\{nombre\}/g,(d.nombre||'').split(' ')[0]).replace(/\{empresa\}/g,'nuestro equipo');
 
+/* un lead abierto que sigue en las primeras etapas y al que ninguna persona del equipo le ha escrito */
+const sinAtender=(sql,x)=>{const E=ajustes(sql).etapas,i=E.findIndex(e=>e.id===sql('SELECT etapa FROM leads WHERE id=?',x.lead)[0].etapa);return(i===0||E[i].nombre==='Datos incompletos')&&!sql("SELECT 1 x FROM mensajes WHERE persona=? AND de='equipo' AND tipo<>'auto' LIMIT 1",x.persona)[0]};
+/* alguien del equipo pide que el asistente atienda este chat: saluda y empieza a preguntar */
+export function activa(sql,lead,ahora){
+  if(!ajustes(sql).auto.activo)throw new Falla('autoApagado',409);
+  const p=sql('SELECT p.id,p.telefono,p.wa_id waId,p.asesor FROM leads l JOIN personas p ON p.id=l.persona WHERE l.id=?',lead)[0],u=sql("SELECT tipo,texto,creado FROM mensajes WHERE persona=? AND de='cliente' ORDER BY creado DESC,id DESC LIMIT 1",p.id)[0]||{tipo:'',texto:'',creado:0};
+  return{...atiende(sql,{de:'cliente',tipo:'text',texto:u.tipo==='text'?u.texto:'',creado:u.creado,anuncio:''},{persona:p.id,lead,nuevo:true,asesor:p.asesor},ahora,true),telefono:p.telefono,waId:p.waId};
+}
 /* m: el mensaje que acaba de entrar. x: {persona,lead,nuevo,asesor} de recibir(). Devuelve {lead,texto,botones} o null si no hay nada que contestar */
-export function atiende(sql,m,x,ahora){
+export function atiende(sql,m,x,ahora,pedido=false){
   if(m.de==='equipo'){callar(sql,x.persona);return null}
   const A=ajustes(sql);if(!A.auto.activo||!x.lead)return null;
-  if(x.asesor!==null){callar(sql,x.persona);return null}
-  let f=fila(sql,x.lead);const sale=(t,botones)=>({lead:x.lead,texto:t,...(botones?{botones}:{})}),libre=['text','button','interactive'].includes(m.tipo),t=texto(m.texto,1000),s=limpio(t);
+  let f=pedido?null:fila(sql,x.lead);if(!pedido&&x.asesor!==null&&!(f&&f.estado==='pregunta')){callar(sql,x.persona);return null}
+  /* si la vez pasada no se pudo contestar, vuelve a intentarlo */
+  if(f&&f.estado==='persona'&&f.paso.startsWith('fallo:')&&sinAtender(sql,x))f=null;
+  const sale=(t,botones)=>({lead:x.lead,texto:t,...(botones?{botones}:{})}),libre=['text','button','interactive'].includes(m.tipo),t=texto(m.texto,1000),s=limpio(t);
   const pasa=t=>{pone(sql,x.lead,'persona','',f?f.datos:{},0,ahora);anota(sql,x.lead,'sistema','El asistente le pasó el chat al equipo',null,ahora);return sale(t)};
   const sigue=(d,antes='',intentos=0)=>{
     const paso=FLUJO[tipoDe(A)](d).find(k=>!d[k]);
@@ -60,9 +70,9 @@ export function atiende(sql,m,x,ahora){
     return sale([antes,`Gracias${d.nombre?', '+d.nombre.split(' ')[0]:''}. Esto es lo que anoté:\n\n${resumen(d)}`,d.servicio==='Asesoría de visa'?'Te orientamos con los documentos. La aprobación la decide el consulado.':'',rellena(A.auto.cierre,A,d)].filter(Boolean).join('\n\n'));
   };
   if(!f){
-    if(!x.nuevo||m.tipo==='reaction')return null;
+    if(m.tipo==='reaction'||!pedido&&!x.nuevo&&!sinAtender(sql,x))return null;
     const saludo=rellena(A.auto.saludo,A);avanza(sql,x.lead,'Datos incompletos',null,ahora);
-    if(!libre||PIDE.test(s))return pasa(`${saludo.split(/(?<=[.!])\s/).slice(0,2).join(' ')}\n\nYa le avisé a ${A.auto.asesor||'un asesor'}. Te contesta por aquí.`);
+    if(!pedido&&(!libre||PIDE.test(s)))return pasa(`${saludo.split(/(?<=[.!])\s/).slice(0,2).join(' ')}\n\nYa le avisé a ${A.auto.asesor||'un asesor'}. Te contesta por aquí.`);
     const r=tipoDe(A)==='viajes'&&rotulos(t);if(r)return sigue(r.datos,saludo);
     const d={},dest=tipoDe(A)==='viajes'&&(destinoEn(t)||destinoEn(m.anuncio));if(dest)d.destino=dest;if(tipoDe(A)==='viajes'){const v=P.servicio.vale(limpio(`${t} ${m.anuncio||''}`));if(v)d.servicio=v;if(v==='Asesoría de visa'&&dest){d.pais=dest;delete d.destino}}
     return sigue(d,saludo);
@@ -88,8 +98,10 @@ function completa(sql,x,d,m,ahora){
 }
 /* lo que mandó el asistente queda en el chat, marcado como automático */
 export function guardaAuto(sql,lead,t,wa,ahora){const l=sql('SELECT persona FROM leads WHERE id=?',lead)[0];if(l&&!sql('SELECT 1 x FROM mensajes WHERE wa=?',wa)[0])sql("INSERT INTO mensajes(persona,wa,de,tipo,texto,estado,creado) VALUES(?,?,'equipo','auto',?,'enviado',?)",l.persona,wa,t,ahora)}
+/* Meta aceptó el mensaje y después avisó que no lo entregó */
+export function falloEntrega(sql,wa,motivo,ahora){const l=sql("SELECT a.lead FROM mensajes m JOIN leads l ON l.persona=m.persona JOIN asistente a ON a.lead=l.id WHERE m.wa=? AND m.tipo='auto' AND a.estado<>'persona' ORDER BY a.lead DESC LIMIT 1",wa)[0];if(l)falloAuto(sql,l.lead,ahora,motivo)}
 /* si no se pudo enviar, el chat queda pendiente para una persona */
-export function falloAuto(sql,lead,ahora){sql("UPDATE asistente SET estado='persona' WHERE lead=?",lead);if(sql('SELECT 1 x FROM leads WHERE id=?',lead)[0])anota(sql,lead,'sistema','El asistente no pudo contestar. Contéstale tú',null,ahora)}
+export function falloAuto(sql,lead,ahora,motivo='interno'){const f=fila(sql,lead);sql("UPDATE asistente SET estado='persona',paso=? WHERE lead=?",'fallo:'+motivo,lead);if(!(f&&f.paso==='fallo:'+motivo)&&sql('SELECT 1 x FROM leads WHERE id=?',lead)[0])anota(sql,lead,'sistema','El asistente no pudo contestar. Contéstale tú',null,ahora)}
 export function ajusteAuto(d,viejo){
   const a={activo:!!d.activo,asesor:texto(d.asesor,40),saludo:texto(d.saludo,600),cierre:texto(d.cierre,400)};
   if(!a.saludo)throw new Falla('texto',400,'saludo');if(!a.cierre)throw new Falla('texto',400,'cierre');return a;

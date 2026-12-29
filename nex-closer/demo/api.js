@@ -62,6 +62,7 @@ function responde(ruta,m,d){
   if(a==='whatsapp'){if(m==='PUT')wa=true;if(m==='DELETE')wa=false;return estadoWa()}
   const yo={id:YO.id,rol:mia(E).rol,montos:mia(E).montos,equipo:E.equipo.filter(u=>u.activo).map(u=>u.id)};
   if(a==='leads'&&c==='mensajes'){const e=D.porEnviar(E.sql,yo,b,d,Date.now());D.enviado(E.sql,yo,e,'d'+ ++n,Date.now());return D.detalle(E.sql,yo,b,Date.now())}
+  if(a==='leads'&&c==='activar'){const s=D.activar(E.sql,yo,b,Date.now());guardaAuto(E.sql,s.lead,s.texto,'d'+ ++n,Date.now());return atender(E.sql,yo,'GET',`leads/${b}`,null)}
   if(a==='leads'&&c==='documento'){const n0=d.get('pdf').name,e=D.porEnviar(E.sql,yo,b,{texto:d.get('texto')||n0},Date.now());D.enviado(E.sql,yo,{...e,texto:`[Documento] ${n0}\n${d.get('texto')}`},'d'+ ++n,Date.now());return atender(E.sql,yo,'POST',`leads/${b}/cotizada`,{pdf:true,valor:d.get('valor')||''})}
   return atender(E.sql,yo,m,ruta,d);
 }
