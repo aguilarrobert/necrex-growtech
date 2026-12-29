@@ -34,6 +34,16 @@ La forma de los datos (leads, personas, etapas con probabilidad, orígenes, acti
 - La cotización la manda una persona desde el lead: por mensaje o con un PDF ya hecho. El PDF pasa a WhatsApp y Nex CLOSER no guarda copia.
 - `pruebas/lector-cabina.mjs` es una copia del lector de la cabina de Fly & Explore: comprueba que los detalles del lead se puedan pegar allá.
 
+### Conversar con IA
+
+`src/nucleo/conversa.js` arma lo que se pide y revisa lo que contesta; `src/ia.js` llama a Claude Haiku 5.5. Se enciende en Ajustes, "Cómo contesta", y necesita el secreto `ANTHROPIC_API_KEY` en Cloudflare. Sin clave, sin saldo, al llegar al tope del mes o si la IA falla, contestan las preguntas fijas con los datos que ya hay.
+
+- Solo recibe el chat, los datos del viaje, "Lo que debe saber" y las respuestas aprobadas. Nunca los montos, las notas ni el teléfono del lead.
+- Un filtro aparte del modelo detiene precios, promesas de visa, reservas confirmadas y enlaces que no estén en la información de la empresa.
+- El tope es por empresa y por mes, y hay un máximo de 40 respuestas por cliente en 24 horas. El último mensaje puede pasarse del tope por una fracción de centavo.
+- "Practicar" usa la IA real sin crear leads. "Enseñar" guarda la respuesta corregida, que se usa como ejemplo desde el siguiente mensaje. El modelo no se entrena.
+- Espera 5 segundos antes de contestar, para juntar los mensajes seguidos (`IA_ESPERA`, en milisegundos).
+
 ## Probar
 
     npm install
@@ -44,6 +54,9 @@ Para el servidor completo, crea `.dev.vars` (no se sube) y corre `npm run dev`:
 
     CORREO_INICIAL="admin@necrex.local"
     CLAVE_INICIAL="una-clave-de-prueba"
+    ANTHROPIC_API_KEY="de-mentira"
+    IA_URL="http://127.0.0.1:9912"
+    IA_ESPERA="1200"
     CLAVE_CIFRADO="otra-clave"
     WHATSAPP_VERIFY_TOKEN="verifica-prueba"
     WHATSAPP_APP_SECRET="secreto-prueba"
@@ -78,4 +91,4 @@ En la aplicación de Meta, configura el webhook `https://TU-DOMINIO/webhooks/wha
 
 ## Lo que todavía no hace
 
-Plantillas para escribir después de 24 horas, ver fotos y archivos (se anota que llegaron), respuestas con IA, carpetas de clientes, cobro del alquiler, recuperar la contraseña por correo y copias de seguridad descargables.
+Plantillas para escribir después de 24 horas, ver fotos y archivos (se anota que llegaron), carpetas de clientes, cobro del alquiler, recuperar la contraseña por correo y copias de seguridad descargables.

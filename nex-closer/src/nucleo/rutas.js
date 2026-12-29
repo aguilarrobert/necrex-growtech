@@ -1,5 +1,6 @@
 /* Lo que la pantalla le puede pedir a la base de datos de una empresa. Lo usan el servidor y la demostración. */
 import * as D from './datos.js';
+import * as C from './conversa.js';
 import {metricas,pendientes} from './metricas.js';
 export function atender(sql,yo,metodo,ruta,cuerpo,ahora=Date.now()){
   const[a,b,c]=ruta.split('/'),d=cuerpo||{},es=(m,n)=>metodo===m&&a===n,ver=id=>D.detalle(sql,yo,id,ahora);
@@ -9,6 +10,11 @@ export function atender(sql,yo,metodo,ruta,cuerpo,ahora=Date.now()){
   if(es('GET','metricas'))return metricas(sql,yo,b,ahora);
   if(es('GET','ajustes')&&!b)return D.ajustes(sql);
   if(es('PUT','ajustes')&&!b){D.cambiarAjustes(sql,yo,d);return D.ajustes(sql)}
+  if(a==='asistente'){
+    if(yo.rol!=='admin')throw new D.Falla('permiso',403);
+    if(b==='saberes'&&metodo==='POST')C.ensena(sql,yo,d,ahora);else if(b==='saberes'&&c&&metodo==='DELETE')C.olvida(sql,yo,c);else if(b||metodo!=='GET')throw new D.Falla('noExiste',404);
+    return{gasto:C.gasto(sql,ahora),saberes:C.saberes(sql)};
+  }
   if(a==='leads'){
     if(!b&&metodo==='GET')return{leads:D.lista(sql,yo)};
     if(!b&&metodo==='POST')return ver(D.crear(sql,yo,d,ahora));

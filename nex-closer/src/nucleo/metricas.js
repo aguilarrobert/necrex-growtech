@@ -28,7 +28,7 @@ export function pendientes(sql,yo,ahora){
   for(const l of lista(sql,yo)){
     const x={lead:l.id,titulo:l.titulo,nombre:l.nombre,responsable:l.responsable,asesor:l.asesor},viva=abierta.has(l.etapa);
     /* mientras el asistente pregunta no hay que hacer nada, salvo que el cliente lo deje a medias */
-    if(viva&&l.auto==='pregunta'){if(ahora-l.autoEn>2*HORA)P.push({...x,tipo:'medias',desde:l.autoEn,texto:'',orden:2});continue}
+    if(viva&&l.auto==='pregunta'){if(l.ultimoDe==='cliente'&&l.ultimoEn>l.autoEn&&ahora-l.ultimoEn>3*MIN)P.push({...x,tipo:'chat',desde:l.ultimoEn,texto:l.ultimoTexto,orden:0});else if(ahora-l.autoEn>2*HORA)P.push({...x,tipo:'medias',desde:l.autoEn,texto:'',orden:2});continue}
     if(viva&&(l.auto==='listo'||porCotizar.has(l.etapa)&&l.ultimoDe!=='cliente')&&!(l.proxima&&l.proxima<manana))P.push({...x,tipo:'cotizar',desde:l.movido,texto:l.titulo,orden:0});
     else if(viva&&l.ultimoDe==='cliente')P.push({...x,tipo:'chat',desde:l.ultimoEn,texto:l.ultimoTexto,orden:0});
     if(l.proxima&&l.proxima<manana){const t=sql('SELECT id,tipo,texto FROM actividades WHERE lead=? AND hecha=0 AND para=? ORDER BY id LIMIT 1',l.id,l.proxima)[0];P.push({...x,tipo:'tarea',actividad:t.id,desde:l.proxima,texto:t.texto,orden:l.proxima<ahora?1:2})}

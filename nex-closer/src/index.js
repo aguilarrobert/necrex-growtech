@@ -4,6 +4,8 @@ import {Empresa} from './empresa.js';
 import {Falla,MONTOS,texto} from './nucleo/datos.js';
 import {PLANTILLAS} from './nucleo/plantillas.js';
 import {cifrar,descifrar,firmaValida,mismoTexto} from './seguridad.js';
+import {conversa} from './ia.js';
+import {SABER_FLY} from './saber-fly.js';
 import {conectar,enviar,leerAviso,revisar,subir} from './whatsapp.js';
 export {Central,Empresa};
 const SEG={'Content-Security-Policy':"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",'X-Frame-Options':'DENY','X-Content-Type-Options':'nosniff','Referrer-Policy':'same-origin','X-Robots-Tag':'noindex, nofollow','Strict-Transport-Security':'max-age=31536000','Permissions-Policy':'camera=(), microphone=(), geolocation=()'};
@@ -27,10 +29,10 @@ const rolBueno=x=>{if(!['admin','vendedor'].includes(x))throw new Falla('opcion'
 const montosBuenos=x=>{if(!MONTOS.includes(x))throw new Falla('opcion',400,'montos');return x};
 
 export default{
-  async fetch(req,env){
+  async fetch(req,env,ctx){
     const u=new URL(req.url),C=env.CENTRAL.get(env.CENTRAL.idFromName('central'));
     try{
-      if(u.pathname==='/webhooks/whatsapp')return await avisos(req,u,env,C);
+      if(u.pathname==='/webhooks/whatsapp')return await avisos(req,u,env,C,ctx);
       if(!u.pathname.startsWith('/api/')){const r=await env.ASSETS.fetch(req),h=new Headers(r.headers);for(const k in SEG)h.set(k,SEG[k]);return new Response(r.body,{status:r.status,headers:h})}
       return await api(req,u,env,C);
     }catch(e){
@@ -88,13 +90,22 @@ async function api(req,u,env,C){
   }
 
   const B=env.EMPRESA.get(env.EMPRESA.idFromName(yo.empresa.id)),quien={id:yo.id,rol:yo.rol,montos:yo.montos,equipo:yo.equipo};
+  if(yo.empresa.nombre===env.EMPRESA_INICIAL&&(a==='ajustes'||a==='asistente'))await B.siembra(SABER_FLY);
+  if(ruta==='asistente/practica'&&m==='POST'){
+    admin();const d=await leer(req);if(!env.ANTHROPIC_API_KEY)throw new Falla('iaFalta',409);
+    const p={historia:(Array.isArray(d.historia)?d.historia:[]).slice(-30).map(x=>({de:x&&x.de==='cliente'?'cliente':'equipo',texto:texto(x&&x.texto,1000)})),datos:d.datos&&typeof d.datos==='object'&&!Array.isArray(d.datos)?Object.fromEntries(Object.entries(d.datos).slice(0,20).map(([k,v])=>[k,texto(v,200)])):{}};
+    if(!p.historia.length||p.historia.at(-1).de!=='cliente')throw new Falla('texto',400,'texto');
+    const x=await conversa(env,abrir(await B.ensayo(p,yo.empresa.nombre))),z=await B.ensayado(p,x.r,x.micros);if(!x.r)throw new Falla(x.error,502);return json(z);
+  }
   if(a==='leads'&&b&&c==='mensajes'&&m==='POST'){
     const d=await leer(req),w=await C.numeroDe(yo.empresa.id);if(!w)throw new Falla('sinWhatsapp',409);const e=abrir(await B.porEnviar(quien,b,d));
     return json(await B.enviado(quien,e,await enviar(env,{numero:w.numero,token:await descifrar(w.clave,env.CLAVE_CIFRADO)},e)));
   }
   /* alguien del equipo le pasa el chat al asistente. Si Meta no deja contestar, el lead muestra por qué */
   if(a==='leads'&&b&&c==='activar'&&m==='POST'){
-    const w=await C.numeroDe(yo.empresa.id);if(!w)throw new Falla('sinWhatsapp',409);const s=abrir(await B.activar(quien,b));
+    const w=await C.numeroDe(yo.empresa.id);if(!w)throw new Falla('sinWhatsapp',409);
+    const wa=env.ANTHROPIC_API_KEY&&abrir(await B.toma(quien,b));if(wa){await contestaIA(env,C,B,yo.empresa.id,+b,wa,0);return json(abrir(await B.pedir(quien,'GET',`leads/${b}`,null)))}
+    const s=abrir(await B.activar(quien,b));
     try{await B.autoEnviado(s.lead,s.texto,await enviar(env,{numero:w.numero,token:await descifrar(w.clave,env.CLAVE_CIFRADO)},s))}catch(e){if(!(e instanceof Falla))throw e;await B.autoFallo(s.lead,e.codigo)}
     return json(abrir(await B.pedir(quien,'GET',`leads/${b}`,null)));
   }
@@ -107,12 +118,24 @@ async function api(req,u,env,C){
     const wa=await enviar(env,n,{...e,texto:t,documento:{id:await subir(env,n,bytes,nombre),nombre}});
     await B.enviado(quien,{...e,texto:`[Documento] ${nombre}${t?'\n'+t:''}`},wa);const d={pdf:true};if(f.get('valor'))d.valor=f.get('valor');return json(abrir(await B.pedir(quien,'POST',`leads/${b}/cotizada`,d)));
   }
-  return json(abrir(await B.pedir(quien,m,ruta,['POST','PUT'].includes(m)?await leer(req):null)));
+  const r=abrir(await B.pedir(quien,m,ruta,['POST','PUT'].includes(m)?await leer(req):null));return json(a==='asistente'?{...r,clave:!!env.ANTHROPIC_API_KEY}:r);
+}
+
+/* ---------- conversación con IA ---------- */
+const nombreDe=async(C,id)=>((await C.empresas()).find(e=>e.id===id)||{}).nombre||'la empresa';
+/* espera un momento por si el cliente manda varios mensajes seguidos: solo contesta el último, con todos a la vista */
+async function contestaIA(env,C,B,id,lead,wa,espera){
+  try{
+    if(espera)await new Promise(r=>setTimeout(r,espera));const t=await B.turno(lead,wa,await nombreDe(C,id));if(!t)return;
+    const x=await conversa(env,t);if(x.error)await C.apunta(id,[{clase:'ia',detalle:x.error}]);
+    const s=await B.responde(lead,wa,x.r,x.micros),w=s&&await C.numeroDe(id);if(!w)return;
+    try{await B.autoEnviado(lead,s.texto,await enviar(env,{numero:w.numero,token:await descifrar(w.clave,env.CLAVE_CIFRADO)},s))}catch(e){console.error('asistente',e&&(e.codigo||e.stack));await B.autoFallo(lead,String(e&&e.codigo||'interno'));await C.apunta(id,[{clase:'auto',detalle:String(e&&e.codigo||'')}])}
+  }catch(e){console.error('contestaIA',e&&e.stack)}
 }
 
 /* ---------- avisos de Meta ---------- */
 let firmaMala=0;
-async function avisos(req,u,env,C){
+async function avisos(req,u,env,C,ctx){
   if(req.method==='GET'){
     const p=u.searchParams,bueno=env.WHATSAPP_VERIFY_TOKEN&&p.get('hub.mode')==='subscribe'&&await mismoTexto(p.get('hub.verify_token')||'',env.WHATSAPP_VERIFY_TOKEN);
     return bueno?new Response(p.get('hub.challenge')||'',{headers:{'Content-Type':'text/plain','X-Content-Type-Options':'nosniff'}}):new Response('No',{status:403});
@@ -129,9 +152,12 @@ async function avisos(req,u,env,C){
   for(const x of leerAviso(j)){
     const id=await C.empresaDe(x.numero);if(!id){await C.apunta('',[{clase:'numero',detalle:x.numero.slice(-4)}]);continue}
     const B=env.EMPRESA.get(env.EMPRESA.idFromName(id));let contesta=[];
-    try{contesta=await B.aviso(x)}catch(e){console.error('aviso',e&&e.stack);await C.apunta(id,[{clase:'guardar',detalle:String(e&&e.message||'').slice(0,80)}]);throw e}
+    try{contesta=await B.aviso(x,!!env.ANTHROPIC_API_KEY)}catch(e){console.error('aviso',e&&e.stack);await C.apunta(id,[{clase:'guardar',detalle:String(e&&e.message||'').slice(0,80)}]);throw e}
     const n=de=>x.mensajes.filter(m=>m.de===de).length,N=[...x.notas];if(n('cliente'))N.push({clase:'mensaje',n:n('cliente')});if(n('equipo'))N.push({clase:'eco',n:n('equipo')});if(x.estados.length)N.push({clase:'estado',n:x.estados.length,detalle:x.estados.at(-1).estado});
     /* lo que contesta el asistente. Si no sale, el chat queda pendiente para una persona; no se le pide a Meta que repita el aviso */
+    /* la IA tarda unos segundos: a Meta se le responde ya y la contestación sale después */
+    for(const s of contesta.filter(s=>s.ia))ctx.waitUntil(contestaIA(env,C,B,id,s.lead,s.wa,+(env.IA_ESPERA??5000)));
+    contesta=contesta.filter(s=>!s.ia);
     if(contesta.length){const w=await C.numeroDe(id),n={numero:w.numero,token:await descifrar(w.clave,env.CLAVE_CIFRADO)};for(const s of contesta)try{await B.autoEnviado(s.lead,s.texto,await enviar(env,n,s))}catch(e){console.error('asistente',e&&(e.codigo||e.stack));await B.autoFallo(s.lead,String(e&&e.codigo||'interno'));N.push({clase:'auto',detalle:String(e&&e.codigo||'')})}}
     if(N.length)await C.apunta(id,N);
   }

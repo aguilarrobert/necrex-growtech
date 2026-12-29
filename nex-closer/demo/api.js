@@ -30,6 +30,7 @@ let dentro=false,E=EMP[0],n=0,YO=PERSONAS[0];const mia=e=>e.equipo.find(u=>u.id=
   chat('50455550191','Daniela Rivas',[['cliente',4.8,'¡Hola! Vi el anuncio de Punta Cana, ¿cuánto cuesta para dos?']],'Punta Cana todo incluido');
   chat('50455550192','Kevin Orellana',[['cliente',.2,'Buenas, ¿tienen vuelos a San Salvador?']]);
   /* dos chats atendidos por el asistente: uno a medias y otro listo para cotizar */
+  D.cambiarAjustes(sql,yo(1),{saber:'QUIÉNES SOMOS: agencia de viajes en San Pedro Sula (ejemplo).\nTOURS POR EUROPA: España, Francia e Italia. Un solo país o varios.\nCÓMO SE COMPRA: el asesor manda la cotización por WhatsApp y vale 3 días.'});
   D.cambiarAjustes(sql,yo(1),{auto:{activo:true,asesor:'Robert',saludo:D.ajustes(sql).auto.saludo.replace('{empresa}','Fly & Explore').replace('{asesor}','Robert'),cierre:D.ajustes(sql).auto.cierre.replace('{asesor}','Robert')}});
   const bot=(telefono,nombre,h,T)=>T.forEach((texto,i)=>{const t=T0-h*H+i*6e4,m={wa:'d'+ ++n,de:'cliente',telefono,waId:'',nombre,tipo:'text',texto,creado:t,anuncio:''},x=D.recibir(sql,m,t),r=x&&atiende(sql,m,x,t);if(r)guardaAuto(sql,r.lead,r.texto,'d'+ ++n,t+1000)});
   bot('50455550193','Andrea Mejía',.5,['Hola, quiero info de Roatán','Paquete o tour','San Pedro Sula','Del 15 al 18 de marzo','2 adultos y 1 niño de 7 años','Andrea Mejía']);
@@ -61,6 +62,7 @@ function responde(ruta,m,d){
   if(a==='whatsapp'&&b==='revisar')return{pasos:['clave','cuenta','desvio','secreto','direccion','mensajes'].map(id=>({id,bien:true,arreglado:false})),numero:estadoWa().numero,ultimo:estadoWa().ultimo,avisos:[{clase:'mensaje',veces:24,ultimo:estadoWa().ultimo,detalle:''},{clase:'estado',veces:61,ultimo:estadoWa().ultimo,detalle:'leido'}]};
   if(a==='whatsapp'){if(m==='PUT')wa=true;if(m==='DELETE')wa=false;return estadoWa()}
   const yo={id:YO.id,rol:mia(E).rol,montos:mia(E).montos,equipo:E.equipo.filter(u=>u.activo).map(u=>u.id)};
+  if(a==='asistente'&&b==='practica')throw new D.Falla('iaFalta');if(a==='asistente')return{...atender(E.sql,yo,m,ruta,d),clave:false};
   if(a==='leads'&&c==='mensajes'){const e=D.porEnviar(E.sql,yo,b,d,Date.now());D.enviado(E.sql,yo,e,'d'+ ++n,Date.now());return D.detalle(E.sql,yo,b,Date.now())}
   if(a==='leads'&&c==='activar'){const s=D.activar(E.sql,yo,b,Date.now());guardaAuto(E.sql,s.lead,s.texto,'d'+ ++n,Date.now());return atender(E.sql,yo,'GET',`leads/${b}`,null)}
   if(a==='leads'&&c==='documento'){const n0=d.get('pdf').name,e=D.porEnviar(E.sql,yo,b,{texto:d.get('texto')||n0},Date.now());D.enviado(E.sql,yo,{...e,texto:`[Documento] ${n0}\n${d.get('texto')}`},'d'+ ++n,Date.now());return atender(E.sql,yo,'POST',`leads/${b}/cotizada`,{pdf:true,valor:d.get('valor')||''})}

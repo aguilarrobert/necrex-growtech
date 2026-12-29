@@ -18,7 +18,9 @@ const TABLAS=[
   `CREATE INDEX IF NOT EXISTS actividades_lead ON actividades(lead)`,
   `CREATE TABLE IF NOT EXISTS mensajes(id INTEGER PRIMARY KEY AUTOINCREMENT,persona INTEGER NOT NULL REFERENCES personas(id),wa TEXT UNIQUE,de TEXT NOT NULL,tipo TEXT NOT NULL,texto TEXT NOT NULL,estado TEXT NOT NULL DEFAULT '',autor INTEGER,creado INTEGER NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS mensajes_persona ON mensajes(persona,creado)`,
-  `CREATE TABLE IF NOT EXISTS asistente(lead INTEGER PRIMARY KEY,estado TEXT NOT NULL,paso TEXT NOT NULL,datos TEXT NOT NULL,intentos INTEGER NOT NULL,preguntado INTEGER NOT NULL)`
+  `CREATE TABLE IF NOT EXISTS asistente(lead INTEGER PRIMARY KEY,estado TEXT NOT NULL,paso TEXT NOT NULL,datos TEXT NOT NULL,intentos INTEGER NOT NULL,preguntado INTEGER NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS saberes(id INTEGER PRIMARY KEY AUTOINCREMENT,pregunta TEXT NOT NULL,respuesta TEXT NOT NULL DEFAULT '',lead INTEGER,creado INTEGER NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS gasto(mes TEXT PRIMARY KEY,micros INTEGER NOT NULL,veces INTEGER NOT NULL)`
 ];
 export const TIPOS=['nota','llamada','tarea','reunion'];
 
@@ -34,7 +36,7 @@ export function iniciar(sql,{plantilla='general'}={}){
   P.etapas.forEach((e,i)=>sql('INSERT INTO etapas(nombre,orden,prob,tipo) VALUES(?,?,?,?)',e.nombre,i,e.prob,e.tipo));
   for(const[k,v]of Object.entries({origenes:P.origenes,motivos:P.motivos,moneda:P.moneda,prefijo:'504',diasFrio:5,desfase:-6}))guarda(sql,k,v);
 }
-export const ajustes=sql=>({auto:INICIAL,tasa:26.98,...Object.fromEntries(sql('SELECT clave,valor FROM ajustes').map(a=>[a.clave,JSON.parse(a.valor)])),etapas:sql('SELECT id,nombre,prob,tipo FROM etapas ORDER BY orden')});
+export const ajustes=sql=>{const G=Object.fromEntries(sql('SELECT clave,valor FROM ajustes').map(a=>[a.clave,JSON.parse(a.valor)]));return{tasa:26.98,saber:'',...G,auto:{...INICIAL,...G.auto},etapas:sql('SELECT id,nombre,prob,tipo FROM etapas ORDER BY orden')}};
 
 /* ---------- revisar lo que llega ---------- */
 export const texto=(x,n)=>typeof x==='string'||typeof x==='number'?String(x).replace(/[\u0000-\u0009\u000b-\u001f]/g,' ').trim().slice(0,n):'';
@@ -150,6 +152,7 @@ export function cambiarAjustes(sql,yo,d){
   if('moneda'in d){if(!['HNL','USD'].includes(d.moneda))throw new Falla('opcion',400,'moneda');s.moneda=d.moneda}
   if('diasFrio'in d){s.diasFrio=Math.round(+d.diasFrio);if(!(s.diasFrio>=1&&s.diasFrio<=60))throw new Falla('opcion',400,'diasFrio')}
   if('auto'in d)s.auto=ajusteAuto(d.auto&&typeof d.auto==='object'?d.auto:{});
+  if('saber'in d)s.saber=texto(d.saber,15000);
   if('tasa'in d){s.tasa=Math.round(+d.tasa*1e4)/1e4;if(!(s.tasa>0&&s.tasa<1e4))throw new Falla('opcion',400,'tasa')}
   if('etapas'in d){
     const hay=sql('SELECT id,tipo,(SELECT COUNT(*) FROM leads WHERE etapa=etapas.id) usos FROM etapas'),L=(Array.isArray(d.etapas)?d.etapas:[]).slice(0,20).map(e=>({id:+e.id||0,nombre:texto(e.nombre,40),tipo:e.tipo,prob:e.tipo==='ganada'?100:e.tipo==='perdida'?0:Math.min(99,Math.max(0,Math.round(+e.prob||0)))}));
@@ -208,6 +211,9 @@ export function cotizada(sql,yo,id,d,ahora){
   if(!uno(sql,"SELECT 1 x FROM actividades WHERE lead=? AND hecha=0 AND para>?",l.id,ahora))anota(sql,l.id,'tarea','Dar seguimiento a la cotización',yo.id,ahora,ahora+DIA);
   sql('UPDATE leads SET movido=? WHERE id=?',ahora,l.id);
 }
+/* texto de partida: solo si el administrador nunca lo ha tocado */
+export function siembra(sql,t){if(!uno(sql,"SELECT 1 x FROM ajustes WHERE clave='saber'"))guarda(sql,'saber',t)}
 /* antes de que el asistente escriba, a pedido de alguien del equipo */
-export function activar(sql,yo,id,ahora){const l=leadDe(sql,yo,id);noAjeno(yo,asesorDe(sql,l.persona));if(!ventana(sql,l.persona,ahora))throw new Falla('fueraDeVentana',409);return activa(sql,l.id,ahora)}
+export function puedeActivar(sql,yo,id,ahora){const l=leadDe(sql,yo,id);noAjeno(yo,asesorDe(sql,l.persona));if(!ajustes(sql).auto.activo)throw new Falla('autoApagado',409);if(!ventana(sql,l.persona,ahora))throw new Falla('fueraDeVentana',409);return l.id}
+export const activar=(sql,yo,id,ahora)=>activa(sql,puedeActivar(sql,yo,id,ahora),ahora);
 export function pausar(sql,yo,id){callar(sql,leadDe(sql,yo,id).persona)}
