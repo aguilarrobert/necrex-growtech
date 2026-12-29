@@ -36,11 +36,14 @@ vids.forEach(v=>{const w=v.parentElement,b=document.createElement('button');b.ty
 if(!still&&'IntersectionObserver'in window){const io=new IntersectionObserver(es=>es.forEach(e=>{if(!e.isIntersecting)return;io.unobserve(e.target);
   if(e.boundingClientRect.top>innerHeight*.6)e.target.animate([{opacity:0,transform:'translateY(28px)'},{opacity:1,transform:'none'}],{duration:480,easing:'cubic-bezier(.16,1,.3,1)'})}));
   document.querySelectorAll('main .xl,.ph,.stage,.flygrid,.flytxt,.mods,.demog>*,.ag>form,.sv li,.pasos li,.bh,.vid,.posts>*,.m2w,.row,.who li').forEach(x=>io.observe(x))}
+/* gráficos de GROWTH: se arman una vez, al verlos */
+if(!still&&'IntersectionObserver'in window){const gs=document.querySelectorAll('.sv li'),io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){io.unobserve(e.target);e.target.classList.replace('wait','play')}}),{threshold:.35});
+  gs.forEach(x=>{x.classList.add('wait');io.observe(x)})}
 /* cintas */
 const rep=a=>a.repeat(6);
 $('tick').innerHTML=rep(['Páginas web','Sistemas','Automatización','Redes sociales','Campañas','Marca'].map(x=>`<span>${x}</span>`).join(''));
 const arr='<svg viewBox="0 0 63 100" aria-hidden="true"><polygon fill="currentColor" points="0,0 31,0 63,50 31,100 0,100 32,50"/></svg>';
-$('names').innerHTML=rep(['Barbería en Estados Unidos','Fly & Explore','Easyware','Bongo','@m2conrobert'].map(x=>`<span>${esc(x)}${arr}</span>`).join(''));
+$('names').innerHTML=rep(['Fly & Explore','Barbería en Estados Unidos','Easyware','Bongo','@m2conrobert'].map(x=>`<span>${esc(x)}${arr}</span>`).join(''));
 /* pantallas de la barbería */
 const imgs=[...$('shots').children], tb=[...$('tabs').children];
 tb.forEach((b,i)=>b.addEventListener('click',()=>{const c=imgs.findIndex(x=>x.classList.contains('on'));if(c===i)return;
