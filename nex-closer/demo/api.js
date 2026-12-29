@@ -52,7 +52,7 @@ function responde(ruta,m,d){
     if(m==='POST'){if(E.equipo.some(u=>u.correo===d.correo))throw new D.Falla('yaEsta');E.equipo.push({id:100+ ++n,nombre:d.nombre,correo:d.correo,rol:d.rol,montos:d.montos,activo:true})}
     if(m==='PUT'){const u=E.equipo.find(u=>u.id===+b);if('activo'in d)u.activo=d.activo;if(d.rol)u.rol=d.rol;if(d.montos)u.montos=d.montos}return{equipo:E.equipo};
   }
-  if(a==='whatsapp'&&b==='revisar')return{pasos:['clave','cuenta','secreto','direccion','mensajes'].map(id=>({id,bien:true,arreglado:false})),ultimo:estadoWa().ultimo};
+  if(a==='whatsapp'&&b==='revisar')return{pasos:['clave','cuenta','desvio','secreto','direccion','mensajes'].map(id=>({id,bien:true,arreglado:false})),numero:estadoWa().numero,ultimo:estadoWa().ultimo,avisos:[{clase:'mensaje',veces:24,ultimo:estadoWa().ultimo,detalle:''},{clase:'estado',veces:61,ultimo:estadoWa().ultimo,detalle:'leido'}]};
   if(a==='whatsapp'){if(m==='PUT')wa=true;if(m==='DELETE')wa=false;return estadoWa()}
   const yo={id:YO.id,rol:mia(E).rol,montos:mia(E).montos,equipo:E.equipo.filter(u=>u.activo).map(u=>u.id)};
   if(a==='leads'&&c==='mensajes'){const e=D.porEnviar(E.sql,yo,b,d,Date.now());D.enviado(E.sql,yo,e,'d'+ ++n,Date.now());return D.detalle(E.sql,yo,b,Date.now())}

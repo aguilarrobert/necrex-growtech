@@ -12,14 +12,15 @@ function contenido(m){
   if(m.type==='reaction')return x.emoji?'Reaccionó con '+x.emoji:'Quitó su reacción';
   return`[${NOMBRES[m.type]||'Mensaje que no se puede mostrar'}]${x.caption?' '+x.caption:x.filename?' '+x.filename:''}`;
 }
-/* un aviso puede traer varios mensajes de varios números. Devuelve [{numero,mensajes,estados}] */
+/* un aviso puede traer varios mensajes de varios números. Devuelve [{numero,mensajes,estados,notas}].
+   notas: [{clase,detalle}] de lo que no se guarda, para que nada se pierda sin que se note. Nunca llevan texto del chat */
 export function leerAviso(aviso){
   const R=[];if(!aviso||aviso.object!=='whatsapp_business_account')return R;
   for(const e of aviso.entry||[])for(const{field,value:v}of e.changes||[]){
     const numero=v&&v.metadata&&String(v.metadata.phone_number_id||'');if(!numero||!['messages','smb_message_echoes'].includes(field))continue;
-    const mensajes=[],base=m=>({wa:m.id,tipo:m.type||'unknown',texto:contenido(m).slice(0,4096),creado:+m.timestamp*1000||0});
+    const mensajes=[],notas=[],base=m=>({wa:m.id,tipo:m.type||'unknown',texto:contenido(m).slice(0,4096),creado:+m.timestamp*1000||0});
     for(const m of v.messages||[]){
-      if(!m.id||m.type==='system'||m.group_id)continue;
+      if(!m.id||m.type==='system'||m.group_id||!(m.from||m.from_user_id)){notas.push({clase:'descartado',detalle:m.group_id?'grupo':!(m.from||m.from_user_id)?'sin remitente':String(m.type||'sin tipo').slice(0,30)});continue}
       /* si el cliente usa nombre de usuario, WhatsApp puede no mandar el teléfono: queda su identificador */
       const waId=m.from_user_id||'',tel=digitos(m.from),c=(v.contacts||[]).find(c=>(tel&&digitos(c.wa_id)===tel)||(waId&&c.user_id===waId))||{},r=m.referral;
       mensajes.push({...base(m),de:'cliente',telefono:tel,waId,nombre:String((c.profile||{}).name||'').slice(0,80),anuncio:r?String(r.headline||r.source_id||'sin título').slice(0,200):''});
@@ -27,7 +28,9 @@ export function leerAviso(aviso){
     /* lo que el equipo contestó desde el celular, cuando el número también sigue en WhatsApp Business */
     for(const m of v.message_echoes||[])if(m.id&&!['revoke','edit'].includes(m.type))mensajes.push({...base(m),de:'equipo',telefono:digitos(m.to),waId:m.to_user_id||'',nombre:'',anuncio:''});
     const estados=(v.statuses||[]).filter(s=>s.id&&ESTADO[s.status]).map(s=>({wa:s.id,estado:ESTADO[s.status]}));
-    if(mensajes.length||estados.length)R.push({numero,mensajes,estados});
+    for(const s of v.statuses||[])if(s.status==='failed')notas.push({clase:'fallo',detalle:String(((s.errors||[])[0]||{}).code||'')});
+    for(const x of v.errors||[])notas.push({clase:'meta',detalle:String(x.code||'')});
+    if(mensajes.length||estados.length||notas.length)R.push({numero,mensajes,estados,notas});
   }
   return R;
 }
@@ -47,11 +50,14 @@ export async function conectar(env,{numero,cuenta,token}){
 }
 /* busca por qué no llegan los mensajes. Lo que Nex CLOSER puede arreglar, lo arregla. Devuelve [{id,bien,arreglado}] y se detiene donde ya no puede seguir.
    Meta no deja ver por aquí si la aplicación está publicada: eso se le recuerda a la persona cuando todo lo demás está bien. */
-export async function revisar(env,{cuenta,token},aviso){
+export async function revisar(env,{numero,cuenta,token,sinMensajes},aviso){
   const P=[],p=(id,bien,arreglado=false)=>{P.push({id,bien,arreglado});return bien},caida=e=>{if(!(e instanceof Falla)||e.codigo==='metaNoResponde')throw e;return null};
   const app=await graph(env,'app?fields=id,name',token).catch(caida);if(!p('clave',!!(app&&app.id)))return P;
-  const esta=async()=>((await graph(env,`${cuenta}/subscribed_apps`,token)).data||[]).some(x=>String((x.whatsapp_business_api_data||{}).id)===String(app.id));
-  let c=await esta().catch(caida),hecho=false;if(!c){await graph(env,`${cuenta}/subscribed_apps`,token,{}).catch(caida);c=await esta().catch(caida);hecho=!!c}p('cuenta',!!c,hecho);
+  const esta=async()=>((await graph(env,`${cuenta}/subscribed_apps`,token)).data||[]).find(x=>String((x.whatsapp_business_api_data||{}).id)===String(app.id));
+  /* si nunca ha entrado un mensaje, se vuelve a unir aunque ya aparezca unida. Con desvío no se toca, porque unirla otra vez lo borraría */
+  let c=await esta().catch(caida),hecho=false;if(c&&sinMensajes&&!c.override_callback_uri)await graph(env,`${cuenta}/subscribed_apps`,token,{}).catch(caida);if(!c){await graph(env,`${cuenta}/subscribed_apps`,token,{}).catch(caida);c=await esta().catch(caida);hecho=!!c}p('cuenta',!!c,hecho);
+  /* Meta usa primero la dirección propia del número, luego la de la cuenta y al final la de la aplicación */
+  const v=await graph(env,`${numero}?fields=webhook_configuration`,token).catch(caida),g=(v&&v.webhook_configuration)||{},otra=g.phone_number||g.whatsapp_business_account||(c&&c.override_callback_uri)||'';if(v||otra)p('desvio',!otra||otra===aviso);
   /* esta consulta solo abre con la clave secreta actual de la misma aplicación: la que firma los avisos */
   const secreta=`${app.id}|${env.WHATSAPP_APP_SECRET}`,lee=async()=>((await graph(env,`${app.id}/subscriptions`,secreta)).data||[]).find(x=>x.object==='whatsapp_business_account'),campos=s=>((s&&s.fields)||[]).map(f=>f.name||f);
   const r=await lee().then(s=>({s})).catch(caida);if(!p('secreto',!!r))return P;

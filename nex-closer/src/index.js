@@ -70,7 +70,8 @@ async function api(req,u,env,C){
   }
   if(ruta==='whatsapp/revisar'&&m==='POST'){
     admin();const w=await C.numeroDe(yo.empresa.id),faltan=faltanClaves(env);if(!w)throw new Falla('sinWhatsapp',409);if(faltan.length)return json({error:'faltaServidor',faltan},503);
-    return json({pasos:await revisar(env,{cuenta:w.cuenta,token:await descifrar(w.clave,env.CLAVE_CIFRADO)},u.origin+'/webhooks/whatsapp'),ultimo:w.ultimo});
+    const antes=await C.avisosDe(yo.empresa.id,false),pasos=await revisar(env,{numero:w.numero,cuenta:w.cuenta,sinMensajes:!antes.some(x=>x.clase==='mensaje'),token:await descifrar(w.clave,env.CLAVE_CIFRADO)},u.origin+'/webhooks/whatsapp');
+    return json({pasos,numero:w.visible,ultimo:w.ultimo,avisos:await C.avisosDe(yo.empresa.id,yo.plataforma)});
   }
   if(ruta==='whatsapp'){
     admin();
@@ -93,6 +94,7 @@ async function api(req,u,env,C){
 }
 
 /* ---------- avisos de Meta ---------- */
+let firmaMala=0;
 async function avisos(req,u,env,C){
   if(req.method==='GET'){
     const p=u.searchParams,bueno=env.WHATSAPP_VERIFY_TOKEN&&p.get('hub.mode')==='subscribe'&&await mismoTexto(p.get('hub.verify_token')||'',env.WHATSAPP_VERIFY_TOKEN);
@@ -101,9 +103,17 @@ async function avisos(req,u,env,C){
   if(req.method!=='POST')return new Response('No',{status:405});
   if(!env.WHATSAPP_APP_SECRET)return new Response('Falta configurar',{status:503});
   if(+(req.headers.get('Content-Length')||0)>4e6)return new Response('No',{status:413});
-  const cuerpo=await req.arrayBuffer();if(!(await firmaValida(cuerpo,req.headers.get('X-Hub-Signature-256'),env.WHATSAPP_APP_SECRET)))return new Response('No',{status:401});
+  const cuerpo=await req.arrayBuffer();if(!(await firmaValida(cuerpo,req.headers.get('X-Hub-Signature-256'),env.WHATSAPP_APP_SECRET))){
+    /* como mucho una vez por minuto, para que nadie llene la base mandando avisos falsos */
+    if(Date.now()-firmaMala>6e4){firmaMala=Date.now();await C.apunta('',[{clase:'firma'}])}return new Response('No',{status:401});
+  }
   let j;try{j=JSON.parse(new TextDecoder().decode(cuerpo))}catch{return new Response('No',{status:400})}
   /* si algo falla se responde 500 y Meta lo vuelve a mandar; los repetidos no se guardan dos veces */
-  for(const x of leerAviso(j)){const id=await C.empresaDe(x.numero);if(id)await env.EMPRESA.get(env.EMPRESA.idFromName(id)).aviso(x);else console.warn('aviso de un número sin empresa')}
+  for(const x of leerAviso(j)){
+    const id=await C.empresaDe(x.numero);if(!id){await C.apunta('',[{clase:'numero',detalle:x.numero.slice(-4)}]);continue}
+    try{await env.EMPRESA.get(env.EMPRESA.idFromName(id)).aviso(x)}catch(e){console.error('aviso',e&&e.stack);await C.apunta(id,[{clase:'guardar',detalle:String(e&&e.message||'').slice(0,80)}]);throw e}
+    const n=de=>x.mensajes.filter(m=>m.de===de).length,N=[...x.notas];if(n('cliente'))N.push({clase:'mensaje',n:n('cliente')});if(n('equipo'))N.push({clase:'eco',n:n('equipo')});if(x.estados.length)N.push({clase:'estado',n:x.estados.length,detalle:x.estados.at(-1).estado});
+    if(N.length)await C.apunta(id,N);
+  }
   return new Response('ok');
 }

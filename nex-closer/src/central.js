@@ -12,6 +12,7 @@ export class Central extends DurableObject{
       CREATE TABLE IF NOT EXISTS miembros(usuario INTEGER NOT NULL,empresa TEXT NOT NULL,rol TEXT NOT NULL,montos TEXT NOT NULL DEFAULT 'propios',activo INTEGER NOT NULL DEFAULT 1,PRIMARY KEY(usuario,empresa));
       CREATE TABLE IF NOT EXISTS sesiones(huella TEXT PRIMARY KEY,usuario INTEGER NOT NULL,empresa TEXT NOT NULL,vence INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS whatsapp(numero TEXT PRIMARY KEY,empresa TEXT UNIQUE NOT NULL,cuenta TEXT NOT NULL,clave TEXT NOT NULL,visible TEXT NOT NULL,nombre TEXT NOT NULL,desde INTEGER NOT NULL,ultimo INTEGER);
+      CREATE TABLE IF NOT EXISTS avisos(empresa TEXT NOT NULL,clase TEXT NOT NULL,veces INTEGER NOT NULL,ultimo INTEGER NOT NULL,detalle TEXT NOT NULL,PRIMARY KEY(empresa,clase));
       CREATE TABLE IF NOT EXISTS intentos(llave TEXT NOT NULL,cuando INTEGER NOT NULL);
       CREATE INDEX IF NOT EXISTS intentos_llave ON intentos(llave,cuando);`);
   }
@@ -92,6 +93,9 @@ export class Central extends DurableObject{
   /* ---------- WhatsApp ---------- */
   numeroDe(empresa){return this.uno('SELECT numero,cuenta,clave,visible,nombre,desde,ultimo FROM whatsapp WHERE empresa=?',empresa)}
   empresaDe(numero){const w=this.uno('SELECT w.empresa FROM whatsapp w JOIN empresas e ON e.id=w.empresa WHERE w.numero=? AND e.activa=1',numero);if(w)this.sql('UPDATE whatsapp SET ultimo=? WHERE numero=?',Date.now(),numero);return w&&w.empresa}
+  /* qué ha mandado Meta: cuántas veces, cuándo y con qué error. Sin contenido de chats. empresa '' = no se supo de quién era */
+  apunta(empresa,notas){for(const{clase,detalle='',n=1}of notas)this.sql('INSERT INTO avisos VALUES(?,?,?,?,?) ON CONFLICT(empresa,clase) DO UPDATE SET veces=veces+excluded.veces,ultimo=excluded.ultimo,detalle=excluded.detalle',empresa,clase,n,Date.now(),detalle)}
+  avisosDe(empresa,plataforma){return this.sql("SELECT clase,veces,ultimo,detalle FROM avisos WHERE empresa=? OR (?=1 AND empresa='') ORDER BY ultimo DESC",empresa,plataforma?1:0)}
   ponerNumero(empresa,w){
     const o=this.uno('SELECT empresa FROM whatsapp WHERE numero=?',w.numero);if(o&&o.empresa!==empresa)return false;
     this.sql('DELETE FROM whatsapp WHERE empresa=?',empresa);this.sql('INSERT INTO whatsapp(numero,empresa,cuenta,clave,visible,nombre,desde) VALUES(?,?,?,?,?,?,?)',w.numero,empresa,w.cuenta,w.clave,w.visible,w.nombre,Date.now());return true;
