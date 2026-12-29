@@ -35,7 +35,7 @@ vids.forEach(v=>{const w=v.parentElement,b=document.createElement('button');b.ty
 /* entrada de cada bloque al llegar a él */
 if(!still&&'IntersectionObserver'in window){const io=new IntersectionObserver(es=>es.forEach(e=>{if(!e.isIntersecting)return;io.unobserve(e.target);
   if(e.boundingClientRect.top>innerHeight*.6)e.target.animate([{opacity:0,transform:'translateY(28px)'},{opacity:1,transform:'none'}],{duration:480,easing:'cubic-bezier(.16,1,.3,1)'})}));
-  document.querySelectorAll('main .xl,.ph,.stage,.flygrid,.flytxt,.mods,.demog>*,.ag>form,.sv li,.pasos li,.bh,.vid,.posts>*,.m2w,.row,.who li').forEach(x=>io.observe(x))}
+  document.querySelectorAll('main .xl,.ph,.stage,.flygrid,.flytxt,.mods,.demog>*,.sv li,.pasos li,.bh,.vid,.posts>*,.m2w,.row,.who li').forEach(x=>io.observe(x))}
 /* gráficos de GROWTH: se arman una vez, al verlos */
 if(!still&&'IntersectionObserver'in window){const gs=document.querySelectorAll('.sv li'),io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){io.unobserve(e.target);e.target.classList.replace('wait','play')}}),{threshold:.35});
   gs.forEach(x=>{x.classList.add('wait');io.observe(x)})}
@@ -67,27 +67,9 @@ pick('roles',R.map(r=>r[0]),0,i=>{$('cMail').textContent=R[i][1]+'@restaurante.d
 const copy=async(t,ok,no)=>{try{await navigator.clipboard.writeText(t);ok()}catch{no()}};
 document.querySelectorAll('[data-copy]').forEach(b=>b.addEventListener('click',()=>{const d=$(b.dataset.copy);
   copy(d.textContent,()=>{b.textContent='Copiado';setTimeout(()=>b.textContent='Copiar',1600)},()=>{getSelection().selectAllChildren(d);b.textContent='Seleccionado'})}));
-/* arma tu web */
-const G={Restaurante:['El sabor que buscabas, hoy en tu mesa.','Platos de la casa'],Tienda:['Encuentra lo tuyo sin salir de casa.','Productos'],Barbería:['Tu corte, a tu hora.','Cortes'],Clínica:['Tu consulta, con cita y sin filas.','Especialidades'],Inmobiliaria:['La propiedad que buscas está aquí.','Propiedades'],Servicios:['Resolvemos lo que tu negocio necesita.','Servicios'],Otro:['Lo que hacemos, explicado claro.','Lo que ofrecemos']};
-const T=['Escribirme por WhatsApp','Reservar una cita','Comprar en línea','Pedir una cotización'],TB=['Escribir por WhatsApp','Reservar','Comprar ahora','Pedir cotización'];
-const F={Catálogo:g=>`<b>${G[g][1]}</b><div class="p-r t"><span></span><span></span><span></span></div>`,Reservas:()=>'<b>Elige tu hora</b><div class="p-r"><span>9:00</span><span>10:30</span><span>2:00</span><span>4:30</span></div>','Pagos en línea':()=>'<b>Paga aquí mismo</b><div class="p-r"><span>Tarjeta</span><span>Transferencia</span></div>','Galería de fotos':()=>'<b>Fotos</b><div class="p-r t"><span></span><span></span></div>','Mapa y horario':()=>'<b>Dónde estamos</b><div class="p-r"><span>Mapa</span><span>Horario</span></div>','Pieza en 3D':()=>'<b>Gírala</b><div class="p-r"><span>Tu producto en 3D</span></div>','Dos idiomas':null};
-const gs=Object.keys(G),fs=Object.keys(F);
-let s={n:'',g:2,m:1,f:[0,1]};
-const name=()=>s.n.trim()||'Tu negocio';
-const paint=()=>{const n=name(),slug=n.toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g,'')||'tunegocio';
-  $('pUrl').textContent=slug+'.com, ejemplo';
-  $('pv').innerHTML=`<div class="p-n"><span>${esc(n)}</span>${s.f.includes(6)?'<span>Español / English</span>':''}</div><div class="p-h"><strong>${G[gs[s.g]][0]}</strong><i>${TB[s.m]}</i></div>`+s.f.filter(i=>i<6).sort().map(i=>`<div class="p-b">${F[fs[i]](gs[s.g])}</div>`).join('')};
-const boot=d=>{if(d?.f)s=d;$('n').value=s.n;
-  pick('giro',gs,s.g,i=>{s.g=i;paint()});pick('meta',T,s.m,i=>{s.m=i;paint()});
-  $('fun').innerHTML=fs.map((x,i)=>`<button type="button" aria-pressed="${s.f.includes(i)}">${x}</button>`).join('');
-  [...$('fun').children].forEach((b,i)=>b.addEventListener('click',()=>{const on=!s.f.includes(i);s.f=on?[...s.f,i]:s.f.filter(x=>x!==i);b.setAttribute('aria-pressed',on);paint()}));paint()};
-const hot=window.claude?.hot;hot?.snapshot?.(()=>s);hot?.ready?hot.ready(boot):boot(hot?.data);
-$('n').addEventListener('input',e=>{s.n=e.target.value;paint()});
-const text=()=>`Hola, quiero una página web.\nNegocio: ${s.n.trim()||'por definir'}\nGiro: ${gs[s.g]}\nEl visitante debe poder: ${T[s.m].toLowerCase().replace('whatsapp','WhatsApp')}\nDebe tener: ${s.f.map(i=>fs[i].toLowerCase().replace('3d','3D')).join(', ')||'por definir'}`;
-const wa=()=>{$('wa').href='https://wa.me/50431489378?text='+encodeURIComponent(text())};['pointerdown','focus','click'].forEach(e=>$('wa').addEventListener(e,wa));
-$('cp').addEventListener('click',()=>{const t=text();copy(t,()=>$('cpN').textContent='Copiado. Pégalo donde quieras enviarlo.',()=>{$('cpN').style.whiteSpace='pre-line';$('cpN').textContent='Selecciona y copia este texto:\n'+t})});
 /* las dos flechas se encuentran */
-const mt=$('juntas');const c=x=>Math.min(1,Math.max(0,x));
+const c=x=>Math.min(1,Math.max(0,x));
+const mt=$('juntas');
 const roll=()=>{const r=mt.getBoundingClientRect();if(!r.height)return;const t=c((innerHeight*.35-r.top)/(r.height-innerHeight*.9));const p=c(t/.6);mt.style.setProperty('--p',p*p);mt.style.setProperty('--j',c((t-.6)/.14))};
 if(!still){let q=0;addEventListener('scroll',()=>{if(!q)q=requestAnimationFrame(()=>{q=0;roll()})},{passive:true});addEventListener('resize',roll);roll()}
 go();
