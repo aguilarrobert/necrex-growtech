@@ -43,10 +43,10 @@ Con el servidor recién creado: `node pruebas/servidor.mjs http://localhost:8787
 
 ## Publicar
 
-GitHub Actions prueba y publica (`.github/workflows/nex-closer.yml`). No se usa la conexión directa de Cloudflare con GitHub porque ese GitHub ya está conectado a la cuenta de Cloudflare de Fly, y Cloudflare pide que cada GitHub apunte a una sola cuenta.
+Se publica desde el panel de Cloudflare, en la cuenta de Fly & Explore (decisión de Robert, 2026-12-28), como un proyecto aparte de la web. No hace falta instalar nada ni compartir claves.
 
-1. En la cuenta NECREX de Cloudflare: abrir Workers & Pages una vez, para que se cree la dirección `workers.dev`, copiar el Account ID y crear una clave de API con el permiso "Edit Cloudflare Workers", solo para esa cuenta.
-2. En GitHub, Settings, Secrets and variables, Actions: guardar `CLOUDFLARE_ACCOUNT_ID` y `CLOUDFLARE_API_TOKEN`. Luego, en Actions, "Publicar Nex CLOSER", Run workflow.
+1. En Cloudflare: Workers & Pages, Create application, GitHub, y elegir este repositorio (`necrex-growtech`). Rama: la principal, `claude/project-thread-qntwd4`.
+2. Nombre del proyecto: `nex-closer` (debe ser igual al de `wrangler.jsonc`). Root directory: `nex-closer`. Build command: vacío. Deploy command: `npx wrangler deploy`.
 3. Al terminar, en Cloudflare, dentro de `nex-closer`, Settings, Variables and Secrets, agregar como tipo Secret:
    - `CORREO_INICIAL`: correo del primer administrador.
    - `CLAVE_INICIAL`: su contraseña. Cambiarla sirve para recuperar el acceso.
@@ -54,7 +54,7 @@ GitHub Actions prueba y publica (`.github/workflows/nex-closer.yml`). No se usa 
    - Para WhatsApp, `WHATSAPP_APP_SECRET`: el "App secret" de la aplicación de Meta.
    - Para WhatsApp, `WHATSAPP_VERIFY_TOKEN`: texto inventado que se repite en la configuración del webhook.
 
-Cada cambio de `nex-closer/` que se sube a la rama se prueba y se publica solo. Antes de tener clientes reales conviene separar una rama de pruebas y otra de producción.
+Cada cambio que se sube a la rama conectada se publica solo. Antes de tener clientes reales conviene separar una rama de pruebas y otra de producción.
 
 ### Cambiar de dominio
 
