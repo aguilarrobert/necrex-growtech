@@ -4,7 +4,7 @@ import {Empresa} from './empresa.js';
 import {Falla,MONTOS,texto} from './nucleo/datos.js';
 import {PLANTILLAS} from './nucleo/plantillas.js';
 import {cifrar,descifrar,firmaValida,mismoTexto} from './seguridad.js';
-import {conectar,enviar,leerAviso} from './whatsapp.js';
+import {conectar,enviar,leerAviso,revisar} from './whatsapp.js';
 export {Central,Empresa};
 const SEG={'Content-Security-Policy':"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",'X-Frame-Options':'DENY','X-Content-Type-Options':'nosniff','Referrer-Policy':'same-origin','X-Robots-Tag':'noindex, nofollow','Strict-Transport-Security':'max-age=31536000','Permissions-Policy':'camera=(), microphone=(), geolocation=()'};
 const GALLETA='__Host-nex_closer';
@@ -67,6 +67,10 @@ async function api(req,u,env,C){
     else if(b&&m==='PUT'){admin();const d=await leer(req),s={};if('activo'in d)s.activo=!!d.activo;if('rol'in d)s.rol=rolBueno(d.rol);if('montos'in d)s.montos=montosBuenos(d.montos);if('clave'in d)s.clave=claveBuena(d.clave);bien(await C.cambiarMiembro(yo.empresa.id,yo.id,+b,s))}
     else if(b||m!=='GET')throw new Falla('noExiste',404);
     return json({ya:!!r.ya,equipo:await C.equipo(yo.empresa.id)});
+  }
+  if(ruta==='whatsapp/revisar'&&m==='POST'){
+    admin();const w=await C.numeroDe(yo.empresa.id),faltan=faltanClaves(env);if(!w)throw new Falla('sinWhatsapp',409);if(faltan.length)return json({error:'faltaServidor',faltan},503);
+    return json({pasos:await revisar(env,{cuenta:w.cuenta,token:await descifrar(w.clave,env.CLAVE_CIFRADO)},u.origin+'/webhooks/whatsapp'),ultimo:w.ultimo});
   }
   if(ruta==='whatsapp'){
     admin();

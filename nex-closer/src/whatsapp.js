@@ -45,6 +45,21 @@ export async function conectar(env,{numero,cuenta,token}){
   const j=await graph(env,`${numero}?fields=display_phone_number,verified_name`,token,null,'numero');await graph(env,`${cuenta}/subscribed_apps`,token,{},'cuenta');
   return{visible:String(j.display_phone_number||''),nombre:String(j.verified_name||'')};
 }
+/* busca por qué no llegan los mensajes. Lo que Nex CLOSER puede arreglar, lo arregla. Devuelve [{id,bien,arreglado}] y se detiene donde ya no puede seguir.
+   Meta no deja ver por aquí si la aplicación está publicada: eso se le recuerda a la persona cuando todo lo demás está bien. */
+export async function revisar(env,{cuenta,token},aviso){
+  const P=[],p=(id,bien,arreglado=false)=>{P.push({id,bien,arreglado});return bien},caida=e=>{if(!(e instanceof Falla)||e.codigo==='metaNoResponde')throw e;return null};
+  const app=await graph(env,'app?fields=id,name',token).catch(caida);if(!p('clave',!!(app&&app.id)))return P;
+  const esta=async()=>((await graph(env,`${cuenta}/subscribed_apps`,token)).data||[]).some(x=>String((x.whatsapp_business_api_data||{}).id)===String(app.id));
+  let c=await esta().catch(caida),hecho=false;if(!c){await graph(env,`${cuenta}/subscribed_apps`,token,{}).catch(caida);c=await esta().catch(caida);hecho=!!c}p('cuenta',!!c,hecho);
+  /* esta consulta solo abre con la clave secreta actual de la misma aplicación: la que firma los avisos */
+  const secreta=`${app.id}|${env.WHATSAPP_APP_SECRET}`,lee=async()=>((await graph(env,`${app.id}/subscriptions`,secreta)).data||[]).find(x=>x.object==='whatsapp_business_account'),campos=s=>((s&&s.fields)||[]).map(f=>f.name||f);
+  const r=await lee().then(s=>({s})).catch(caida);if(!p('secreto',!!r))return P;
+  if(r.s&&r.s.callback_url!==aviso){p('direccion',false);return P}
+  if(r.s&&r.s.active!==false&&campos(r.s).includes('messages')){p('direccion',true);p('mensajes',true);return P}
+  await graph(env,`${app.id}/subscriptions`,secreta,{object:'whatsapp_business_account',callback_url:aviso,verify_token:env.WHATSAPP_VERIFY_TOKEN,fields:[...new Set([...campos(r.s),'messages'])].join(',')}).catch(caida);
+  const n=await lee().catch(caida),bien=!!n&&n.active!==false&&campos(n).includes('messages');p('direccion',!!n&&n.callback_url===aviso,!r.s);p('mensajes',bien,bien);return P;
+}
 export async function enviar(env,{numero,token},{telefono,waId,texto}){
   const j=await graph(env,`${numero}/messages`,token,{messaging_product:'whatsapp',recipient_type:'individual',...(telefono?{to:telefono}:{recipient:waId}),type:'text',text:{body:texto}});
   const id=j.messages&&j.messages[0]&&j.messages[0].id;if(!id)throw new Falla('metaRechazo',502);return id;

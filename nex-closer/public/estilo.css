@@ -77,3 +77,4 @@ dialog.lead{width:min(1080px,100vw);max-width:none;height:100dvh;max-height:none
 }
 @media(max-width:600px){.demo label{margin:8px 0 0;display:flex}.demo select,.montos select{font-size:16px}.filtros select{flex:1 1 140px}.col{flex-basis:78vw}.etapa{grid-template-columns:minmax(0,1fr) auto;border-top:1px solid var(--linea);padding-top:8px}.tabla .o{display:none}.arriba .v{font-size:20px}h1{font-size:25px}.lema dl{gap:14px 28px}.lema>svg{opacity:.14;right:-90px}.kpi{grid-template-columns:repeat(2,minmax(0,1fr));gap:22px}.kpi dd{font-size:26px}.fila{grid-template-columns:minmax(0,1fr)}.fila>div:last-child{justify-content:flex-start;margin-left:-8px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.revision{list-style:none;margin:14px 0 10px;padding:0;display:grid;gap:8px}.revision li{display:grid;grid-template-columns:44px 1fr;gap:10px}.revision .no b{color:var(--mal)}
