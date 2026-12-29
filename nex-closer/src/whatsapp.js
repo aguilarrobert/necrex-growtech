@@ -34,8 +34,14 @@ export function leerAviso(aviso){
   }
   return R;
 }
+/* sube un archivo a WhatsApp y devuelve su identificador. Nex CLOSER no guarda copia */
+export async function subir(env,{numero,token},archivo,nombre){
+  const f=new FormData();f.append('messaging_product','whatsapp');f.append('type','application/pdf');f.append('file',new File([archivo],nombre,{type:'application/pdf'}));
+  const j=await graph(env,`${numero}/media`,token,f);if(!j.id)throw new Falla('metaRechazo',502);return j.id;
+}
 async function graph(env,ruta,token,cuerpo,campo=''){
-  let r,j={};try{r=await fetch(`${env.GRAPH_URL}/${ruta}`,{method:cuerpo?'POST':'GET',signal:AbortSignal.timeout(15000),headers:{Authorization:'Bearer '+token,...(cuerpo?{'Content-Type':'application/json'}:{})},body:cuerpo?JSON.stringify(cuerpo):undefined});j=await r.json()}catch{throw new Falla('metaNoResponde',502)}
+  const forma=cuerpo instanceof FormData;
+  let r,j={};try{r=await fetch(`${env.GRAPH_URL}/${ruta}`,{method:cuerpo?'POST':'GET',signal:AbortSignal.timeout(forma?60000:15000),headers:{Authorization:'Bearer '+token,...(cuerpo&&!forma?{'Content-Type':'application/json'}:{})},body:forma?cuerpo:cuerpo?JSON.stringify(cuerpo):undefined});j=await r.json()}catch{throw new Falla('metaNoResponde',502)}
   if(!r.ok){const e=j.error||{};console.error('graph',ruta.split('?')[0],r.status,e.code,e.error_subcode,e.message);
     /* 190: clave vencida o incompleta. 3, 10 y 200 a 299: a la clave le falta un permiso. 100: ese identificador no existe o la clave no lo alcanza */
     if(e.code===190)throw new Falla('metaClave',502,campo&&'token');if(e.code===131047)throw new Falla('fueraDeVentana',502);
@@ -66,7 +72,8 @@ export async function revisar(env,{numero,cuenta,token,sinMensajes},aviso){
   await graph(env,`${app.id}/subscriptions`,secreta,{object:'whatsapp_business_account',callback_url:aviso,verify_token:env.WHATSAPP_VERIFY_TOKEN,fields:[...new Set([...campos(r.s),'messages'])].join(',')}).catch(caida);
   const n=await lee().catch(caida),bien=!!n&&n.active!==false&&campos(n).includes('messages');p('direccion',!!n&&n.callback_url===aviso,!r.s);p('mensajes',bien,bien);return P;
 }
-export async function enviar(env,{numero,token},{telefono,waId,texto}){
-  const j=await graph(env,`${numero}/messages`,token,{messaging_product:'whatsapp',recipient_type:'individual',...(telefono?{to:telefono}:{recipient:waId}),type:'text',text:{body:texto}});
+export async function enviar(env,{numero,token},{telefono,waId,texto,botones,documento}){
+  const que=documento?{type:'document',document:{id:documento.id,filename:documento.nombre,...(texto?{caption:texto}:{})}}:botones?{type:'interactive',interactive:{type:'button',body:{text:texto},action:{buttons:botones.map((b,i)=>({type:'reply',reply:{id:'b'+i,title:b}}))}}}:{type:'text',text:{body:texto}};
+  const j=await graph(env,`${numero}/messages`,token,{messaging_product:'whatsapp',recipient_type:'individual',...(telefono?{to:telefono}:{recipient:waId}),...que});
   const id=j.messages&&j.messages[0]&&j.messages[0].id;if(!id)throw new Falla('metaRechazo',502);return id;
 }

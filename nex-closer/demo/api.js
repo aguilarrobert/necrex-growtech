@@ -2,6 +2,7 @@
    Solo se imitan aquí la cuenta, el equipo, las empresas y el envío por WhatsApp. */
 import * as D from './nucleo/datos.js';
 import {atender} from './nucleo/rutas.js';
+import {atiende,guardaAuto} from './nucleo/asistente.js';
 import {PLANTILLAS} from './nucleo/plantillas.js';
 export const DEMO=true;
 const H=D.HORA,DIA=D.DIA,T0=Date.now();
@@ -28,6 +29,11 @@ let dentro=false,E=EMP[0],n=0,YO=PERSONAS[0];const mia=e=>e.equipo.find(u=>u.id=
   chat(de('Luis Zelaya'),'',[['cliente',260,'Precio del paquete a Roatán para 4'],['equipo',258,'Hola Luis, claro. ¿Desde qué ciudad salen?'],['cliente',210,'De Tegucigalpa. Lo voy a pensar'],['equipo',200,'Con gusto, quedo atento.']]);
   chat('50455550191','Daniela Rivas',[['cliente',4.8,'¡Hola! Vi el anuncio de Punta Cana, ¿cuánto cuesta para dos?']],'Punta Cana todo incluido');
   chat('50455550192','Kevin Orellana',[['cliente',.2,'Buenas, ¿tienen vuelos a San Salvador?']]);
+  /* dos chats atendidos por el asistente: uno a medias y otro listo para cotizar */
+  D.cambiarAjustes(sql,yo(1),{auto:{activo:true,asesor:'Robert',saludo:D.ajustes(sql).auto.saludo.replace('{empresa}','Fly & Explore').replace('{asesor}','Robert'),cierre:D.ajustes(sql).auto.cierre.replace('{asesor}','Robert')}});
+  const bot=(telefono,nombre,h,T)=>T.forEach((texto,i)=>{const t=T0-h*H+i*6e4,m={wa:'d'+ ++n,de:'cliente',telefono,waId:'',nombre,tipo:'text',texto,creado:t,anuncio:''},x=D.recibir(sql,m,t),r=x&&atiende(sql,m,x,t);if(r)guardaAuto(sql,r.lead,r.texto,'d'+ ++n,t+1000)});
+  bot('50455550193','Andrea Mejía',.5,['Hola, quiero info de Roatán','Paquete o tour','San Pedro Sula','Del 15 al 18 de marzo','2 adultos y 1 niño de 7 años','Andrea Mejía']);
+  bot('50455550194','Carlos Interiano',.1,['Buenas, quiero viajar a Medellín','Vuelo u hotel']);
   const hoy=(x,tipo,texto,para)=>D.actividad(sql,yo(1),id(x).id,{tipo,texto,para},T0-20*H);
   hoy('Familia Andino','llamada','Llamar para resolver dudas del itinerario',T0-2*H);hoy('Karla Mejía','tarea','Enviar cotización con dos hoteles',T0+3*H);hoy('José Bú','tarea','Cobrar el saldo antes de emitir',T0+2*DIA);hoy('Familia Andino','nota','Viajan 4 adultos y prefieren salir en junio');
   D.crear(EMP[1].sql,{id:1,rol:'admin',equipo:[1]},{persona:{nombre:'Cliente de ejemplo',telefono:'5555-0199'},titulo:'Primera compra',valor:2500,origen:'Instagram'},T0-DIA);
@@ -35,7 +41,7 @@ let dentro=false,E=EMP[0],n=0,YO=PERSONAS[0];const mia=e=>e.equipo.find(u=>u.id=
 
 const copia=x=>JSON.parse(JSON.stringify(x));let wa=false;
 const estadoWa=()=>({conectado:wa,numero:'+504 5555-0100',nombre:'Número de ejemplo',ultimo:T0-12*6e4,aviso:'https://tu-dominio.com/webhooks/whatsapp',faltan:[]});
-const sesion=()=>({yo:{...mia(E),plataforma:YO.id===1,temporal:false},empresa:{id:E.id,nombre:E.nombre},empresas:EMP.filter(e=>e.activa&&mia(e)).map(e=>({id:e.id,nombre:e.nombre})),equipo:E.equipo});
+const sesion=()=>({yo:{...mia(E),plataforma:YO.id===1,temporal:false},empresa:{id:E.id,nombre:E.nombre},empresas:EMP.filter(e=>e.activa&&mia(e)).map(e=>({id:e.id,nombre:e.nombre})),equipo:E.equipo,whatsapp:wa||E.id==='fly'?{numero:estadoWa().numero,prueba:false}:null});
 function responde(ruta,m,d){
   const[a,b,c]=ruta.split('/');
   if(a==='sesion')return dentro?sesion():{yo:null};
@@ -56,6 +62,7 @@ function responde(ruta,m,d){
   if(a==='whatsapp'){if(m==='PUT')wa=true;if(m==='DELETE')wa=false;return estadoWa()}
   const yo={id:YO.id,rol:mia(E).rol,montos:mia(E).montos,equipo:E.equipo.filter(u=>u.activo).map(u=>u.id)};
   if(a==='leads'&&c==='mensajes'){const e=D.porEnviar(E.sql,yo,b,d,Date.now());D.enviado(E.sql,yo,e,'d'+ ++n,Date.now());return D.detalle(E.sql,yo,b,Date.now())}
+  if(a==='leads'&&c==='documento'){const n0=d.get('pdf').name,e=D.porEnviar(E.sql,yo,b,{texto:d.get('texto')||n0},Date.now());D.enviado(E.sql,yo,{...e,texto:`[Documento] ${n0}\n${d.get('texto')}`},'d'+ ++n,Date.now());return atender(E.sql,yo,'POST',`leads/${b}/cotizada`,{pdf:true,valor:d.get('valor')||''})}
   return atender(E.sql,yo,m,ruta,d);
 }
-export async function api(ruta,metodo='GET',cuerpo){try{return copia(responde(ruta,metodo,cuerpo&&copia(cuerpo)))}catch(e){if(e instanceof D.Falla)throw{error:e.codigo,campo:e.campo};console.error(e);throw{error:'interno'}}}
+export async function api(ruta,metodo='GET',cuerpo){try{return copia(responde(ruta,metodo,cuerpo instanceof FormData?cuerpo:cuerpo&&copia(cuerpo)))}catch(e){if(e instanceof D.Falla)throw{error:e.codigo,campo:e.campo};console.error(e);throw{error:'interno'}}}

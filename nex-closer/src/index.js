@@ -4,7 +4,7 @@ import {Empresa} from './empresa.js';
 import {Falla,MONTOS,texto} from './nucleo/datos.js';
 import {PLANTILLAS} from './nucleo/plantillas.js';
 import {cifrar,descifrar,firmaValida,mismoTexto} from './seguridad.js';
-import {conectar,enviar,leerAviso,revisar} from './whatsapp.js';
+import {conectar,enviar,leerAviso,revisar,subir} from './whatsapp.js';
 export {Central,Empresa};
 const SEG={'Content-Security-Policy':"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",'X-Frame-Options':'DENY','X-Content-Type-Options':'nosniff','Referrer-Policy':'same-origin','X-Robots-Tag':'noindex, nofollow','Strict-Transport-Security':'max-age=31536000','Permissions-Policy':'camera=(), microphone=(), geolocation=()'};
 const GALLETA='__Host-nex_closer';
@@ -21,6 +21,8 @@ const correoBueno=x=>{const c=texto(x,120).toLowerCase();if(!/^[^\s@]+@[^\s@]+\.
 const nombreBueno=(x,campo='nombre')=>{const n=texto(x,80);if(n.length<2)throw new Falla('nombre',400,campo);return n};
 const claveBuena=x=>{const c=String(x??'');if(c.length<10||c.length>200)throw new Falla('claveDebil',400,'clave');return c};
 const faltanClaves=env=>['CLAVE_CIFRADO','WHATSAPP_APP_SECRET','WHATSAPP_VERIFY_TOKEN'].filter(k=>!env[k]);
+/* de qué número salen los mensajes. El de prueba lo presta Meta, y no es el de la empresa */
+const sale=w=>w?{numero:w.visible,prueba:w.nombre==='Test Number'}:null;
 const rolBueno=x=>{if(!['admin','vendedor'].includes(x))throw new Falla('opcion',400,'rol');return x};
 const montosBuenos=x=>{if(!MONTOS.includes(x))throw new Falla('opcion',400,'montos');return x};
 
@@ -48,7 +50,7 @@ async function api(req,u,env,C){
     return json(r,{bloqueado:429,sinActivar:503,sinEmpresa:403}[r.error]||401);
   }
   const tk=token(req),yo=await C.sesion(tk);
-  if(ruta==='sesion'&&m==='GET')return json(yo?{yo:{id:yo.id,nombre:yo.nombre,correo:yo.correo,rol:yo.rol,montos:yo.montos,plataforma:yo.plataforma,temporal:yo.temporal},empresa:yo.empresa,empresas:yo.empresas,equipo:yo.temporal?[]:await C.equipo(yo.empresa.id)}:{yo:null});
+  if(ruta==='sesion'&&m==='GET')return json(yo?{yo:{id:yo.id,nombre:yo.nombre,correo:yo.correo,rol:yo.rol,montos:yo.montos,plataforma:yo.plataforma,temporal:yo.temporal},empresa:yo.empresa,empresas:yo.empresas,equipo:yo.temporal?[]:await C.equipo(yo.empresa.id),whatsapp:yo.temporal?null:sale(await C.numeroDe(yo.empresa.id))}:{yo:null});
   if(!yo)return json({error:'sesion'},401);
   if(ruta==='salir'&&m==='POST'){await C.salir(tk);return json({ok:true},200,poner('',0))}
   if(ruta==='clave'&&m==='POST'){const d=await leer(req),r=bien(await C.cambiarClave(yo.id,yo.empresa.id,String(d.actual??'').slice(0,200),claveBuena(d.clave)));return json({ok:true},200,poner(r.token,43200))}
@@ -90,6 +92,15 @@ async function api(req,u,env,C){
     const d=await leer(req),w=await C.numeroDe(yo.empresa.id);if(!w)throw new Falla('sinWhatsapp',409);const e=abrir(await B.porEnviar(quien,b,d));
     return json(await B.enviado(quien,e,await enviar(env,{numero:w.numero,token:await descifrar(w.clave,env.CLAVE_CIFRADO)},e)));
   }
+  /* la cotización formal: un PDF que se manda al cliente */
+  if(a==='leads'&&b&&c==='documento'&&m==='POST'){
+    if(!/^multipart\/form-data/.test(req.headers.get('Content-Type')||''))throw new Falla('formato');if(!(+req.headers.get('Content-Length')<=11e6))throw new Falla('pdfGrande',413,'pdf');
+    const f=await req.formData(),x=f.get('pdf'),t=texto(f.get('texto'),1000),w=await C.numeroDe(yo.empresa.id);if(!w)throw new Falla('sinWhatsapp',409);if(!x||typeof x==='string'||x.size>1e7||x.size<5)throw new Falla('pdf',400,'pdf');
+    const bytes=await x.arrayBuffer();if(new TextDecoder('latin1').decode(bytes.slice(0,5))!=='%PDF-')throw new Falla('pdf',400,'pdf');
+    const nombre=(texto(x.name,100).replace(/[\\/:*?"<>|]/g,' ').replace(/\.pdf$/i,'').trim()||'Cotización')+'.pdf',e=abrir(await B.porEnviar(quien,b,{texto:t||nombre})),n={numero:w.numero,token:await descifrar(w.clave,env.CLAVE_CIFRADO)};
+    const wa=await enviar(env,n,{...e,texto:t,documento:{id:await subir(env,n,bytes,nombre),nombre}});
+    await B.enviado(quien,{...e,texto:`[Documento] ${nombre}${t?'\n'+t:''}`},wa);const d={pdf:true};if(f.get('valor'))d.valor=f.get('valor');return json(abrir(await B.pedir(quien,'POST',`leads/${b}/cotizada`,d)));
+  }
   return json(abrir(await B.pedir(quien,m,ruta,['POST','PUT'].includes(m)?await leer(req):null)));
 }
 
@@ -111,8 +122,11 @@ async function avisos(req,u,env,C){
   /* si algo falla se responde 500 y Meta lo vuelve a mandar; los repetidos no se guardan dos veces */
   for(const x of leerAviso(j)){
     const id=await C.empresaDe(x.numero);if(!id){await C.apunta('',[{clase:'numero',detalle:x.numero.slice(-4)}]);continue}
-    try{await env.EMPRESA.get(env.EMPRESA.idFromName(id)).aviso(x)}catch(e){console.error('aviso',e&&e.stack);await C.apunta(id,[{clase:'guardar',detalle:String(e&&e.message||'').slice(0,80)}]);throw e}
+    const B=env.EMPRESA.get(env.EMPRESA.idFromName(id));let contesta=[];
+    try{contesta=await B.aviso(x)}catch(e){console.error('aviso',e&&e.stack);await C.apunta(id,[{clase:'guardar',detalle:String(e&&e.message||'').slice(0,80)}]);throw e}
     const n=de=>x.mensajes.filter(m=>m.de===de).length,N=[...x.notas];if(n('cliente'))N.push({clase:'mensaje',n:n('cliente')});if(n('equipo'))N.push({clase:'eco',n:n('equipo')});if(x.estados.length)N.push({clase:'estado',n:x.estados.length,detalle:x.estados.at(-1).estado});
+    /* lo que contesta el asistente. Si no sale, el chat queda pendiente para una persona; no se le pide a Meta que repita el aviso */
+    if(contesta.length){const w=await C.numeroDe(id),n={numero:w.numero,token:await descifrar(w.clave,env.CLAVE_CIFRADO)};for(const s of contesta)try{await B.autoEnviado(s.lead,s.texto,await enviar(env,n,s))}catch(e){console.error('asistente',e&&(e.codigo||e.stack));await B.autoFallo(s.lead);N.push({clase:'auto',detalle:String(e&&e.codigo||'')})}}
     if(N.length)await C.apunta(id,N);
   }
   return new Response('ok');

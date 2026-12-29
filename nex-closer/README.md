@@ -24,6 +24,16 @@ La forma de los datos (leads, personas, etapas con probabilidad, orígenes, acti
 - **Chats:** cada cliente tiene un asesor (`personas.asesor`) y solo esa persona le escribe. Si nadie lo atiende, el primero que contesta se lo queda. El administrador lee todos los chats, pero para escribir en uno ajeno primero lo toma.
 - Estas reglas valen dentro de Nex CLOSER. Quien use la aplicación WhatsApp Business del mismo número puede escribir a cualquiera.
 
+## Asistente automático
+
+`src/nucleo/asistente.js`. Reglas fijas, sin inteligencia artificial y sin costo por mensaje aparte del de Meta. Viene apagado; el administrador lo enciende en Ajustes.
+
+- Contesta solo a clientes nuevos y sin asesor. Saluda, pide los datos que falten y deja el lead en la etapa de cotizar, con aviso en Inicio.
+- Se calla cuando alguien del equipo escribe (desde Nex CLOSER o desde el celular), cuando el cliente pide una persona, manda audio o fotos, o no se le entiende dos veces.
+- No da precios, no confirma disponibilidad y no promete visas.
+- La cotización la manda una persona desde el lead: por mensaje o con un PDF ya hecho. El PDF pasa a WhatsApp y Nex CLOSER no guarda copia.
+- `pruebas/lector-cabina.mjs` es una copia del lector de la cabina de Fly & Explore: comprueba que los detalles del lead se puedan pegar allá.
+
 ## Probar
 
     npm install

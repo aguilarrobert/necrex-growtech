@@ -15,6 +15,8 @@ export function atender(sql,yo,metodo,ruta,cuerpo,ahora=Date.now()){
     if(b&&!c&&metodo==='GET')return ver(b);
     if(b&&!c&&metodo==='PUT'){D.cambiar(sql,yo,b,d,ahora);return ver(b)}
     if(b&&!c&&metodo==='DELETE'){D.borrar(sql,yo,b);return{ok:true}}
+    if(b&&c==='cotizada'&&metodo==='POST'){D.cotizada(sql,yo,b,d,ahora);return ver(b)}
+    if(b&&c==='pausar'&&metodo==='POST'){D.pausar(sql,yo,b);return ver(b)}
     if(b&&c==='tomar'&&metodo==='POST'){D.tomar(sql,yo,b,ahora);return ver(b)}
     if(b&&c==='actividades'&&metodo==='POST'){D.actividad(sql,yo,b,d,ahora);return ver(b)}
   }

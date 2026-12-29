@@ -14,7 +14,7 @@ export function metricas(sql,yo,dias,ahora){
   for(let t=ini;t<fin;t+=paso){const c=corte(t,t+paso);serie.push({t,nuevos:c.nuevos,ganados:c.ganados,vendido:c.vendido})}
   const grupo=(clave)=>{const M=new Map();for(const l of L.filter(l=>l.creado>=ini&&l.creado<fin)){const k=clave(l),x=M.get(k)||{clave:k,leads:0,ganados:0,vendido:0};x.leads++;if(es(l,'ganada')){x.ganados++;x.vendido+=l.valor}M.set(k,x)}return[...M.values()].sort((a,b)=>b.leads-a.leads||b.vendido-a.vendido)};
   const motivos=new Map();for(const l of L)if(es(l,'perdida')&&l.cerrado>=ini&&l.cerrado<fin)motivos.set(l.motivo||'Sin motivo',(motivos.get(l.motivo||'Sin motivo')||0)+1);
-  const suyas=new Set(L.map(l=>l.persona)),R=sql(`SELECT c.persona,(SELECT MIN(m.creado) FROM mensajes m WHERE m.persona=c.persona AND m.de='equipo' AND m.creado>=c.t)-c.t r FROM (SELECT persona,MIN(creado) t FROM mensajes WHERE de='cliente' GROUP BY persona) c WHERE c.t>=? AND c.t<?`,ini,fin).filter(x=>suyas.has(x.persona)&&x.r!==null);
+  const suyas=new Set(L.map(l=>l.persona)),R=sql(`SELECT c.persona,(SELECT MIN(m.creado) FROM mensajes m WHERE m.persona=c.persona AND m.de='equipo' AND m.tipo<>'auto' AND m.creado>=c.t)-c.t r FROM (SELECT persona,MIN(creado) t FROM mensajes WHERE de='cliente' GROUP BY persona) c WHERE c.t>=? AND c.t<?`,ini,fin).filter(x=>suyas.has(x.persona)&&x.r!==null);
   const M0={dias,paso:PERIODOS[dias],moneda:A.moneda,ahora:corte(ini,fin),antes:corte(antes,ini),serie,respuesta:mediana(R.map(x=>x.r/MIN)),
     abierto:{leads:abiertos.length,valor:suma(abiertos),esperado:Math.round(abiertos.reduce((a,l)=>a+l.valor*tipo[l.etapa].prob/100,0))},
     etapas:A.etapas.filter(e=>e.tipo==='abierta').map(e=>{const x=abiertos.filter(l=>l.etapa===e.id);return{id:e.id,nombre:e.nombre,leads:x.length,valor:suma(x)}}),
@@ -24,12 +24,15 @@ export function metricas(sql,yo,dias,ahora){
 
 /* lo que alguien tiene que atender hoy, lo más urgente primero */
 export function pendientes(sql,yo,ahora){
-  const A=ajustes(sql),abierta=new Set(A.etapas.filter(e=>e.tipo==='abierta').map(e=>e.id)),manana=inicioDia(ahora,A.desfase)+DIA,P=[];
+  const A=ajustes(sql),abierta=new Set(A.etapas.filter(e=>e.tipo==='abierta').map(e=>e.id)),porCotizar=new Set(A.etapas.filter(e=>e.nombre==='Por cotizar').map(e=>e.id)),manana=inicioDia(ahora,A.desfase)+DIA,P=[];
   for(const l of lista(sql,yo)){
     const x={lead:l.id,titulo:l.titulo,nombre:l.nombre,responsable:l.responsable,asesor:l.asesor},viva=abierta.has(l.etapa);
-    if(viva&&l.ultimoDe==='cliente')P.push({...x,tipo:'chat',desde:l.ultimoEn,texto:l.ultimoTexto,orden:0});
+    /* mientras el asistente pregunta no hay que hacer nada, salvo que el cliente lo deje a medias */
+    if(viva&&l.auto==='pregunta'){if(ahora-l.autoEn>2*HORA)P.push({...x,tipo:'medias',desde:l.autoEn,texto:'',orden:2});continue}
+    if(viva&&(l.auto==='listo'||porCotizar.has(l.etapa)&&l.ultimoDe!=='cliente')&&!(l.proxima&&l.proxima<manana))P.push({...x,tipo:'cotizar',desde:l.movido,texto:l.titulo,orden:0});
+    else if(viva&&l.ultimoDe==='cliente')P.push({...x,tipo:'chat',desde:l.ultimoEn,texto:l.ultimoTexto,orden:0});
     if(l.proxima&&l.proxima<manana){const t=sql('SELECT id,tipo,texto FROM actividades WHERE lead=? AND hecha=0 AND para=? ORDER BY id LIMIT 1',l.id,l.proxima)[0];P.push({...x,tipo:'tarea',actividad:t.id,desde:l.proxima,texto:t.texto,orden:l.proxima<ahora?1:2})}
-    else if(viva&&l.ultimoDe!=='cliente'&&!l.proxima&&ahora-l.movido>A.diasFrio*DIA)P.push({...x,tipo:'frio',desde:l.movido,texto:'',orden:3});
+    else if(viva&&l.auto!=='listo'&&!porCotizar.has(l.etapa)&&l.ultimoDe!=='cliente'&&!l.proxima&&ahora-l.movido>A.diasFrio*DIA)P.push({...x,tipo:'frio',desde:l.movido,texto:'',orden:3});
   }
   return P.sort((a,b)=>a.orden-b.orden||a.desde-b.desde).slice(0,100);
 }

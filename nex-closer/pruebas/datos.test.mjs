@@ -41,7 +41,7 @@ test('las métricas cuadran y comparan con el periodo anterior',()=>{
 const aviso=(m,c={},campo='messages')=>({object:'whatsapp_business_account',entry:[{id:'1',changes:[{field:campo,value:{messaging_product:'whatsapp',metadata:{phone_number_id:'777'},contacts:[{profile:{name:'Daniela'},wa_id:'50488880000',...c}],...m}}]}]});
 test('un mensaje de WhatsApp crea el lead una sola vez y respeta las 24 horas',()=>{
   const sql=base('viajes'),[x]=leerAviso(aviso({messages:[{from:'50488880000',id:'w1',timestamp:String(T/1000),type:'text',text:{body:'Hola'},referral:{source_type:'ad',headline:'Roatán'}}]}));
-  assert.equal(x.numero,'777');assert.equal(D.recibir(sql,x.mensajes[0],T),true);assert.equal(D.recibir(sql,x.mensajes[0],T),false);
+  assert.equal(x.numero,'777');assert.ok(D.recibir(sql,x.mensajes[0],T).nuevo);assert.equal(D.recibir(sql,x.mensajes[0],T),false);
   const[l]=D.lista(sql,ADMIN);assert.deepEqual([l.nombre,l.origen,l.ultimoDe,l.responsable],['Daniela','Anuncio','cliente',null]);
   assert.equal(atender(sql,ADMIN,'GET','inicio',null,T).pendientes[0].tipo,'chat');
   const e=D.porEnviar(sql,ADMIN,l.id,{texto:'Hola, Daniela'},T+6e5);assert.equal(e.telefono,'50488880000');D.enviado(sql,ADMIN,e,'w2',T+6e5);D.estadoMensaje(sql,'w2','leido');D.estadoMensaje(sql,'w2','entregado');

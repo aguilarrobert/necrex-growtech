@@ -3,6 +3,7 @@
    Así corre igual en el servidor, en las pruebas y en la vista de demostración.
    La forma de los datos sigue la de Krayin CRM (licencia MIT); el código es propio. El dinero va en centavos. */
 import {PLANTILLAS} from './plantillas.js';
+import {INICIAL,ajusteAuto,avanza,callar} from './asistente.js';
 export const MIN=6e4,HORA=36e5,DIA=864e5;
 
 export class Falla extends Error{constructor(codigo,estado=400,campo=''){super(codigo);Object.assign(this,{codigo,estado,campo})}}
@@ -16,7 +17,8 @@ const TABLAS=[
   `CREATE TABLE IF NOT EXISTS actividades(id INTEGER PRIMARY KEY AUTOINCREMENT,lead INTEGER NOT NULL REFERENCES leads(id),tipo TEXT NOT NULL,texto TEXT NOT NULL,para INTEGER,hecha INTEGER NOT NULL DEFAULT 0,autor INTEGER,creado INTEGER NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS actividades_lead ON actividades(lead)`,
   `CREATE TABLE IF NOT EXISTS mensajes(id INTEGER PRIMARY KEY AUTOINCREMENT,persona INTEGER NOT NULL REFERENCES personas(id),wa TEXT UNIQUE,de TEXT NOT NULL,tipo TEXT NOT NULL,texto TEXT NOT NULL,estado TEXT NOT NULL DEFAULT '',autor INTEGER,creado INTEGER NOT NULL)`,
-  `CREATE INDEX IF NOT EXISTS mensajes_persona ON mensajes(persona,creado)`
+  `CREATE INDEX IF NOT EXISTS mensajes_persona ON mensajes(persona,creado)`,
+  `CREATE TABLE IF NOT EXISTS asistente(lead INTEGER PRIMARY KEY,estado TEXT NOT NULL,paso TEXT NOT NULL,datos TEXT NOT NULL,intentos INTEGER NOT NULL,preguntado INTEGER NOT NULL)`
 ];
 export const TIPOS=['nota','llamada','tarea','reunion'];
 
@@ -24,13 +26,15 @@ const uno=(sql,...p)=>sql(...p)[0]||null;
 const nuevoId=sql=>uno(sql,'SELECT last_insert_rowid() id').id;
 const guarda=(sql,k,v)=>sql('INSERT INTO ajustes VALUES(?,?) ON CONFLICT(clave) DO UPDATE SET valor=excluded.valor',k,JSON.stringify(v));
 
+/* también corre al abrir una base ya creada, para que reciba las tablas nuevas */
+export const tablas=sql=>TABLAS.forEach(t=>sql(t));
 export function iniciar(sql,{plantilla='general'}={}){
-  TABLAS.forEach(t=>sql(t));if(uno(sql,'SELECT 1 x FROM etapas'))return;
+  tablas(sql);if(uno(sql,'SELECT 1 x FROM etapas'))return;
   const P=PLANTILLAS[plantilla]||PLANTILLAS.general;
   P.etapas.forEach((e,i)=>sql('INSERT INTO etapas(nombre,orden,prob,tipo) VALUES(?,?,?,?)',e.nombre,i,e.prob,e.tipo));
   for(const[k,v]of Object.entries({origenes:P.origenes,motivos:P.motivos,moneda:P.moneda,prefijo:'504',diasFrio:5,desfase:-6}))guarda(sql,k,v);
 }
-export const ajustes=sql=>({...Object.fromEntries(sql('SELECT clave,valor FROM ajustes').map(a=>[a.clave,JSON.parse(a.valor)])),etapas:sql('SELECT id,nombre,prob,tipo FROM etapas ORDER BY orden')});
+export const ajustes=sql=>({auto:INICIAL,tasa:26.98,...Object.fromEntries(sql('SELECT clave,valor FROM ajustes').map(a=>[a.clave,JSON.parse(a.valor)])),etapas:sql('SELECT id,nombre,prob,tipo FROM etapas ORDER BY orden')});
 
 /* ---------- revisar lo que llega ---------- */
 export const texto=(x,n)=>typeof x==='string'||typeof x==='number'?String(x).replace(/[\u0000-\u0009\u000b-\u001f]/g,' ').trim().slice(0,n):'';
@@ -64,9 +68,10 @@ function encargado(yo,x){
 /* ---------- leads ---------- */
 const FILA=`SELECT l.id,l.titulo,l.valor,l.etapa,l.origen,l.responsable,l.motivo,l.creado,l.movido,l.cerrado,p.id persona,p.nombre,p.telefono,p.correo,p.negocio,p.asesor,
   (SELECT MIN(a.para) FROM actividades a WHERE a.lead=l.id AND a.hecha=0 AND a.para IS NOT NULL) proxima,
-  (SELECT m.de FROM mensajes m WHERE m.persona=p.id ORDER BY m.creado DESC,m.id DESC LIMIT 1) ultimoDe,
-  (SELECT m.texto FROM mensajes m WHERE m.persona=p.id ORDER BY m.creado DESC,m.id DESC LIMIT 1) ultimoTexto,
-  (SELECT m.creado FROM mensajes m WHERE m.persona=p.id ORDER BY m.creado DESC,m.id DESC LIMIT 1) ultimoEn
+  (SELECT a.estado FROM asistente a WHERE a.lead=l.id) auto,(SELECT a.preguntado FROM asistente a WHERE a.lead=l.id) autoEn,
+  (SELECT m.de FROM mensajes m WHERE m.persona=p.id AND m.tipo<>'auto' ORDER BY m.creado DESC,m.id DESC LIMIT 1) ultimoDe,
+  (SELECT m.texto FROM mensajes m WHERE m.persona=p.id AND m.tipo<>'auto' ORDER BY m.creado DESC,m.id DESC LIMIT 1) ultimoTexto,
+  (SELECT m.creado FROM mensajes m WHERE m.persona=p.id AND m.tipo<>'auto' ORDER BY m.creado DESC,m.id DESC LIMIT 1) ultimoEn
   FROM leads l JOIN personas p ON p.id=l.persona`;
 export const lista=(sql,yo)=>sql(`${FILA} WHERE ${VE} ORDER BY l.movido DESC,l.id DESC LIMIT 2000`,...ve(yo))
   .map(l=>({...l,valor:veDinero(yo)?l.valor:null,...(leeChat(yo,l.asesor)?{}:{ultimoDe:null,ultimoTexto:null,ultimoEn:null})}));
@@ -75,10 +80,10 @@ export function detalle(sql,yo,id,ahora){
   const l=leadDe(sql,yo,id),persona=uno(sql,'SELECT id,nombre,telefono,correo,negocio,asesor,wa_id IS NOT NULL porId FROM personas WHERE id=?',l.persona),
     leer=leeChat(yo,persona.asesor),plata=x=>({...x,valor:veDinero(yo)?x.valor:null}),
     mensajes=!leer?[]:sql('SELECT * FROM (SELECT id,de,tipo,texto,estado,autor,creado FROM mensajes WHERE persona=? ORDER BY creado DESC,id DESC LIMIT 200) ORDER BY creado,id',l.persona);
-  return{lead:plata(l),persona,mensajes,chat:{leer,escribir:!ajeno(yo,persona.asesor)},ventana:leer?ventana(sql,l.persona,ahora):0,actividades:sql('SELECT id,tipo,texto,para,hecha,autor,creado FROM actividades WHERE lead=? ORDER BY creado DESC,id DESC LIMIT 300',l.id),
+  return{lead:plata(l),persona,mensajes,auto:(uno(sql,'SELECT estado FROM asistente WHERE lead=?',l.id)||{}).estado||null,chat:{leer,escribir:!ajeno(yo,persona.asesor)},ventana:leer?ventana(sql,l.persona,ahora):0,actividades:sql('SELECT id,tipo,texto,para,hecha,autor,creado FROM actividades WHERE lead=? ORDER BY creado DESC,id DESC LIMIT 300',l.id),
     otros:sql(`SELECT l.id,l.titulo,l.etapa,l.valor FROM leads l WHERE l.persona=?3 AND l.id<>?4 AND ${VE} ORDER BY l.creado DESC LIMIT 20`,...ve(yo),l.persona,l.id).map(plata)};
 }
-const anota=(sql,lead,tipo,texto,autor,ahora,para=null)=>{sql('INSERT INTO actividades(lead,tipo,texto,para,autor,creado) VALUES(?,?,?,?,?,?)',lead,tipo,texto,para,autor,ahora);return nuevoId(sql)};
+export const anota=(sql,lead,tipo,texto,autor,ahora,para=null)=>{sql('INSERT INTO actividades(lead,tipo,texto,para,autor,creado) VALUES(?,?,?,?,?,?)',lead,tipo,texto,para,autor,ahora);return nuevoId(sql)};
 const primera=A=>A.etapas.find(e=>e.tipo==='abierta');
 
 export function crear(sql,yo,d,ahora){
@@ -126,7 +131,7 @@ function asigna(sql,yo,persona,todas,ahora){
   sql("UPDATE leads SET responsable=?,movido=? WHERE persona=? AND (?=1 OR responsable IS NULL) AND etapa IN (SELECT id FROM etapas WHERE tipo='abierta')",yo.id,ahora,persona,todas?1:0);
 }
 export function borrar(sql,yo,id){
-  soloAdmin(yo);const l=leadDe(sql,yo,id);sql('DELETE FROM actividades WHERE lead=?',l.id);sql('DELETE FROM leads WHERE id=?',l.id);
+  soloAdmin(yo);const l=leadDe(sql,yo,id);sql('DELETE FROM actividades WHERE lead=?',l.id);sql('DELETE FROM asistente WHERE lead=?',l.id);sql('DELETE FROM leads WHERE id=?',l.id);
   if(!uno(sql,'SELECT 1 x FROM leads WHERE persona=?',l.persona)){sql('DELETE FROM mensajes WHERE persona=?',l.persona);sql('DELETE FROM personas WHERE id=?',l.persona)}
 }
 export function actividad(sql,yo,id,d,ahora){
@@ -144,6 +149,8 @@ export function cambiarAjustes(sql,yo,d){
   if('origenes'in d)s.origenes=limpia(d.origenes,'origenes');if('motivos'in d)s.motivos=limpia(d.motivos,'motivos');
   if('moneda'in d){if(!['HNL','USD'].includes(d.moneda))throw new Falla('opcion',400,'moneda');s.moneda=d.moneda}
   if('diasFrio'in d){s.diasFrio=Math.round(+d.diasFrio);if(!(s.diasFrio>=1&&s.diasFrio<=60))throw new Falla('opcion',400,'diasFrio')}
+  if('auto'in d)s.auto=ajusteAuto(d.auto&&typeof d.auto==='object'?d.auto:{});
+  if('tasa'in d){s.tasa=Math.round(+d.tasa*1e4)/1e4;if(!(s.tasa>0&&s.tasa<1e4))throw new Falla('opcion',400,'tasa')}
   if('etapas'in d){
     const hay=sql('SELECT id,tipo,(SELECT COUNT(*) FROM leads WHERE etapa=etapas.id) usos FROM etapas'),L=(Array.isArray(d.etapas)?d.etapas:[]).slice(0,20).map(e=>({id:+e.id||0,nombre:texto(e.nombre,40),tipo:e.tipo,prob:e.tipo==='ganada'?100:e.tipo==='perdida'?0:Math.min(99,Math.max(0,Math.round(+e.prob||0)))}));
     if(L.some(e=>!e.nombre||!['abierta','ganada','perdida'].includes(e.tipo)||e.id&&!hay.some(h=>h.id===e.id))||new Set(L.map(e=>e.nombre.toLowerCase())).size!==L.length||['abierta','ganada','perdida'].some(t=>!L.some(e=>e.tipo===t)))throw new Falla('etapas',400,'etapas');
@@ -170,14 +177,15 @@ export function recibir(sql,m,ahora){
   const p=quien(sql,m,ahora),t=Math.min(m.creado||ahora,ahora);
   sql('INSERT INTO mensajes(persona,wa,de,tipo,texto,estado,creado) VALUES(?,?,?,?,?,?,?)',p.id,m.wa,m.de,m.tipo,m.texto,m.de==='equipo'?'enviado':'',t);
   const A=ajustes(sql),abierto=uno(sql,"SELECT l.id FROM leads l JOIN etapas e ON e.id=l.etapa WHERE l.persona=? AND e.tipo='abierta' ORDER BY l.creado DESC LIMIT 1",p.id);
+  let lead=abierto&&abierto.id,nuevo=false;
   if(abierto)sql('UPDATE leads SET movido=? WHERE id=?',ahora,abierto.id);
   else if(m.de==='cliente'){
     const o=m.anuncio&&A.origenes.includes('Anuncio')?'Anuncio':A.origenes.includes('WhatsApp')?'WhatsApp':'',n=uno(sql,'SELECT nombre FROM personas WHERE id=?',p.id).nombre;
     /* si ya tenía asesor, el cliente que vuelve le llega a la misma persona */
     sql('INSERT INTO leads(titulo,detalle,etapa,persona,origen,responsable,creado,movido) VALUES(?,?,?,?,?,?,?,?)',n,m.anuncio?`Llegó por el anuncio: ${m.anuncio}`:'',primera(A).id,p.id,o,p.asesor,t,ahora);
-    anota(sql,nuevoId(sql),'sistema','Lead creado por un mensaje de WhatsApp',null,ahora);
+    lead=nuevoId(sql);nuevo=true;anota(sql,lead,'sistema','Lead creado por un mensaje de WhatsApp',null,ahora);
   }
-  return true;
+  return{persona:p.id,lead:lead||null,nuevo,asesor:p.asesor};
 }
 const PASO={enviado:1,entregado:2,leido:3,fallo:4};
 export function estadoMensaje(sql,wa,estado){const m=uno(sql,'SELECT id,estado FROM mensajes WHERE wa=?',wa);if(m&&PASO[estado]>(PASO[m.estado]||0))sql('UPDATE mensajes SET estado=? WHERE id=?',estado,m.id)}
@@ -191,5 +199,14 @@ export function porEnviar(sql,yo,id,d,ahora){
 }
 export function enviado(sql,yo,e,wa,ahora){
   if(!uno(sql,'SELECT 1 x FROM mensajes WHERE wa=?',wa))sql("INSERT INTO mensajes(persona,wa,de,tipo,texto,estado,autor,creado) VALUES(?,?,'equipo','text',?,'enviado',?,?)",e.persona,wa,e.texto,yo.id,ahora);
-  sql('UPDATE leads SET movido=? WHERE id=?',ahora,e.lead);
+  sql('UPDATE leads SET movido=? WHERE id=?',ahora,e.lead);callar(sql,e.persona);
 }
+/* la cotización ya salió, por aquí o desde el celular: guarda el total, avanza la etapa y deja la tarea de dar seguimiento mañana */
+export function cotizada(sql,yo,id,d,ahora){
+  const l=leadDe(sql,yo,id);noAjeno(yo,asesorDe(sql,l.persona));if('valor'in d&&d.valor!=='')sql('UPDATE leads SET valor=? WHERE id=?',valorDe(yo,d),l.id);
+  callar(sql,l.persona);anota(sql,l.id,'nota',d.pdf?'Cotización en PDF enviada':'Cotización por mensaje enviada',yo.id,ahora);avanza(sql,l.id,'Cotizada',yo.id,ahora);
+  if(!uno(sql,"SELECT 1 x FROM actividades WHERE lead=? AND hecha=0 AND para>?",l.id,ahora))anota(sql,l.id,'tarea','Dar seguimiento a la cotización',yo.id,ahora,ahora+DIA);
+  sql('UPDATE leads SET movido=? WHERE id=?',ahora,l.id);
+}
+/* pausar o reanudar al asistente en un chat */
+export function pausar(sql,yo,id){callar(sql,leadDe(sql,yo,id).persona)}
