@@ -31,14 +31,18 @@ export function leerAviso(aviso){
   }
   return R;
 }
-async function graph(env,ruta,token,cuerpo){
+async function graph(env,ruta,token,cuerpo,campo=''){
   let r,j={};try{r=await fetch(`${env.GRAPH_URL}/${ruta}`,{method:cuerpo?'POST':'GET',signal:AbortSignal.timeout(15000),headers:{Authorization:'Bearer '+token,...(cuerpo?{'Content-Type':'application/json'}:{})},body:cuerpo?JSON.stringify(cuerpo):undefined});j=await r.json()}catch{throw new Falla('metaNoResponde',502)}
-  if(!r.ok){const e=j.error||{};console.error('graph',ruta.split('?')[0],r.status,e.code,e.error_subcode,e.message);throw new Falla(e.code===190?'metaClave':e.code===131047?'fueraDeVentana':'metaRechazo',502)}
+  if(!r.ok){const e=j.error||{};console.error('graph',ruta.split('?')[0],r.status,e.code,e.error_subcode,e.message);
+    /* 190: clave vencida o incompleta. 3, 10 y 200 a 299: a la clave le falta un permiso. 100: ese identificador no existe o la clave no lo alcanza */
+    if(e.code===190)throw new Falla('metaClave',502,campo&&'token');if(e.code===131047)throw new Falla('fueraDeVentana',502);
+    if(e.code===3||e.code===10||e.code>=200&&e.code<300)throw new Falla('metaPermiso',502,campo&&'token');
+    throw new Falla(campo&&e.code===100?{numero:'metaNumero',cuenta:'metaCuenta'}[campo]:'metaRechazo',502,campo)}
   return j;
 }
 /* comprueba que la clave abre ese número y pide a Meta que mande los avisos de la cuenta */
 export async function conectar(env,{numero,cuenta,token}){
-  const j=await graph(env,`${numero}?fields=display_phone_number,verified_name`,token);await graph(env,`${cuenta}/subscribed_apps`,token,{});
+  const j=await graph(env,`${numero}?fields=display_phone_number,verified_name`,token,null,'numero');await graph(env,`${cuenta}/subscribed_apps`,token,{},'cuenta');
   return{visible:String(j.display_phone_number||''),nombre:String(j.verified_name||'')};
 }
 export async function enviar(env,{numero,token},{telefono,waId,texto}){

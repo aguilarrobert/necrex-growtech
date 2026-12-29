@@ -34,7 +34,7 @@ let dentro=false,E=EMP[0],n=0,YO=PERSONAS[0];const mia=e=>e.equipo.find(u=>u.id=
 })();
 
 const copia=x=>JSON.parse(JSON.stringify(x));let wa=false;
-const estadoWa=()=>({conectado:wa,numero:'+504 5555-0100',nombre:'Número de ejemplo',ultimo:T0-12*6e4,aviso:'https://tu-dominio.com/webhooks/whatsapp',servidor:true});
+const estadoWa=()=>({conectado:wa,numero:'+504 5555-0100',nombre:'Número de ejemplo',ultimo:T0-12*6e4,aviso:'https://tu-dominio.com/webhooks/whatsapp',faltan:[]});
 const sesion=()=>({yo:{...mia(E),plataforma:YO.id===1,temporal:false},empresa:{id:E.id,nombre:E.nombre},empresas:EMP.filter(e=>e.activa&&mia(e)).map(e=>({id:e.id,nombre:e.nombre})),equipo:E.equipo});
 function responde(ruta,m,d){
   const[a,b,c]=ruta.split('/');

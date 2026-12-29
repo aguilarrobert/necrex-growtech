@@ -20,6 +20,7 @@ async function leer(req){
 const correoBueno=x=>{const c=texto(x,120).toLowerCase();if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(c))throw new Falla('correo',400,'correo');return c};
 const nombreBueno=(x,campo='nombre')=>{const n=texto(x,80);if(n.length<2)throw new Falla('nombre',400,campo);return n};
 const claveBuena=x=>{const c=String(x??'');if(c.length<10||c.length>200)throw new Falla('claveDebil',400,'clave');return c};
+const faltanClaves=env=>['CLAVE_CIFRADO','WHATSAPP_APP_SECRET','WHATSAPP_VERIFY_TOKEN'].filter(k=>!env[k]);
 const rolBueno=x=>{if(!['admin','vendedor'].includes(x))throw new Falla('opcion',400,'rol');return x};
 const montosBuenos=x=>{if(!MONTOS.includes(x))throw new Falla('opcion',400,'montos');return x};
 
@@ -70,12 +71,13 @@ async function api(req,u,env,C){
   if(ruta==='whatsapp'){
     admin();
     if(m==='PUT'){
-      const d=await leer(req),numero=texto(d.numero,30),cuenta=texto(d.cuenta,30),clave=texto(d.token,1000);if(!env.CLAVE_CIFRADO)throw new Falla('faltaServidor',503);
-      if(!/^\d{8,30}$/.test(numero))throw new Falla('numero',400,'numero');if(!/^\d{8,30}$/.test(cuenta))throw new Falla('numero',400,'cuenta');if(!/^[\w-]{20,}$/.test(clave))throw new Falla('metaClave',400,'token');
+      const d=await leer(req),junto=(x,n)=>String(x??'').replace(/\s+/g,'').slice(0,n),numero=junto(d.numero,40),cuenta=junto(d.cuenta,40),clave=junto(d.token,4000),faltan=faltanClaves(env);   // al copiar de Meta suelen colarse espacios
+      if(faltan.length)return json({error:'faltaServidor',faltan},503);
+      if(!/^\d{8,30}$/.test(numero))throw new Falla('numero',400,'numero');if(!/^\d{8,30}$/.test(cuenta))throw new Falla('numero',400,'cuenta');if(numero===cuenta)throw new Falla('repetidos',400,'cuenta');if(!/^[\x21-\x7e]{20,}$/.test(clave))throw new Falla('claveIncompleta',400,'token');
       const w=await conectar(env,{numero,cuenta,token:clave});if(!(await C.ponerNumero(yo.empresa.id,{numero,cuenta,clave:await cifrar(clave,env.CLAVE_CIFRADO),...w})))throw new Falla('numeroOcupado',409,'numero');
     }else if(m==='DELETE')await C.quitarNumero(yo.empresa.id);else if(m!=='GET')throw new Falla('noExiste',404);
     const w=await C.numeroDe(yo.empresa.id);
-    return json({conectado:!!w,numero:w?w.visible:'',nombre:w?w.nombre:'',ultimo:w?w.ultimo:null,aviso:u.origin+'/webhooks/whatsapp',servidor:!!(env.CLAVE_CIFRADO&&env.WHATSAPP_APP_SECRET&&env.WHATSAPP_VERIFY_TOKEN)});
+    return json({conectado:!!w,numero:w?w.visible:'',nombre:w?w.nombre:'',ultimo:w?w.ultimo:null,aviso:u.origin+'/webhooks/whatsapp',faltan:faltanClaves(env)});
   }
 
   const B=env.EMPRESA.get(env.EMPRESA.idFromName(yo.empresa.id)),quien={id:yo.id,rol:yo.rol,montos:yo.montos,equipo:yo.equipo};
