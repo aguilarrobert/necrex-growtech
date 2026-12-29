@@ -1,6 +1,6 @@
 # Nex CLOSER
 
-CRM de ventas con WhatsApp, de NEXCRA TECH. Esta es la base: login, empresas separadas, leads, embudo, actividades, dashboard, métricas y la conexión con la API de WhatsApp.
+CRM de ventas con WhatsApp, de NECREX TECH. Esta es la base: login, empresas separadas, leads, embudo, actividades, dashboard, métricas y la conexión con la API de WhatsApp.
 
 ## Cómo está hecho
 
@@ -32,7 +32,7 @@ La forma de los datos (leads, personas, etapas con probabilidad, orígenes, acti
 
 Para el servidor completo, crea `.dev.vars` (no se sube) y corre `npm run dev`:
 
-    CORREO_INICIAL="admin@nexcra.local"
+    CORREO_INICIAL="admin@necrex.local"
     CLAVE_INICIAL="una-clave-de-prueba"
     CLAVE_CIFRADO="otra-clave"
     WHATSAPP_VERIFY_TOKEN="verifica-prueba"
@@ -45,7 +45,7 @@ Con el servidor recién creado: `node pruebas/servidor.mjs http://localhost:8787
 
 Se publica desde el panel de Cloudflare, conectado a este repositorio. No hace falta instalar nada ni compartir claves.
 
-1. En Cloudflare: Workers & Pages, Create application, GitHub, y elegir este repositorio.
+1. En Cloudflare: Workers & Pages, Create application, GitHub, y elegir este repositorio (`nexcra-growtech`, conserva el nombre anterior). Rama: la principal, `claude/project-thread-qntwd4`.
 2. Nombre del proyecto: `nex-closer` (debe ser igual al de `wrangler.jsonc`). Root directory: `nex-closer`. Build command: vacío. Deploy command: `npx wrangler deploy`.
 3. Al terminar, en Settings, Variables and Secrets, agregar como tipo Secret:
    - `CORREO_INICIAL`: correo del primer administrador.

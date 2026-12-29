@@ -60,7 +60,7 @@ export class Central extends DurableObject{
     return{token:await this.abrir(uid,empresa)};
   }
 
-  /* ---------- empresas (solo NEXCRA) ---------- */
+  /* ---------- empresas (solo NECREX) ---------- */
   async nuevaEmpresa(nombre,plantilla){const id=alAzar(12);await this.env.EMPRESA.get(this.env.EMPRESA.idFromName(id)).preparar(plantilla);this.sql('INSERT INTO empresas(id,nombre,creado) VALUES(?,?,?)',id,nombre,Date.now());return id}
   empresas(){return this.sql('SELECT e.id,e.nombre,e.activa,e.creado,(SELECT COUNT(*) FROM miembros m WHERE m.empresa=e.id AND m.activo=1) usuarios,(SELECT visible FROM whatsapp w WHERE w.empresa=e.id) whatsapp FROM empresas e ORDER BY e.creado').map(e=>({...e,activa:!!e.activa}))}
   async crearEmpresa(nombre,plantilla,admin){

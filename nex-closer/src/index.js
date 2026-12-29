@@ -52,11 +52,11 @@ async function api(req,u,env,C){
   if(ruta==='salir'&&m==='POST'){await C.salir(tk);return json({ok:true},200,poner('',0))}
   if(ruta==='clave'&&m==='POST'){const d=await leer(req),r=bien(await C.cambiarClave(yo.id,yo.empresa.id,String(d.actual??'').slice(0,200),claveBuena(d.clave)));return json({ok:true},200,poner(r.token,43200))}
   if(yo.temporal)return json({error:'cambiaClave'},403);                 // antes de ver datos, cambia la contraseña que le dieron
-  const admin=()=>{if(yo.rol!=='admin')throw new Falla('permiso',403)},nexcra=()=>{if(!yo.plataforma)throw new Falla('permiso',403)};
+  const admin=()=>{if(yo.rol!=='admin')throw new Falla('permiso',403)},necrex=()=>{if(!yo.plataforma)throw new Falla('permiso',403)};
 
   if(ruta==='empresa'&&m==='PUT'){if(!(await C.cambiarEmpresa(tk,yo.id,String((await leer(req)).id))))throw new Falla('permiso',403);return json({ok:true})}
   if(a==='empresas'){
-    nexcra();
+    necrex();
     if(!b&&m==='POST'){const d=await leer(req),p=d.admin||{};if(!PLANTILLAS[d.plantilla])throw new Falla('opcion',400,'plantilla');const r=bien(await C.crearEmpresa(nombreBueno(d.nombre,'empresa'),d.plantilla,{correo:correoBueno(p.correo),nombre:nombreBueno(p.nombre),clave:claveBuena(p.clave)}));return json({ya:r.ya,empresas:await C.empresas()})}
     if(b&&m==='PUT'){if(b===yo.empresa.id)throw new Falla('permiso',403);await C.activarEmpresa(b,!!(await leer(req)).activa)}else if(b||m!=='GET')throw new Falla('noExiste',404);
     return json({empresas:await C.empresas(),plantillas:Object.entries(PLANTILLAS).map(([id,p])=>({id,nombre:p.nombre}))});

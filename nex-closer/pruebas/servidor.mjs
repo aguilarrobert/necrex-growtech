@@ -9,8 +9,8 @@ const persona=()=>{let g='';return async(ruta,m='GET',d,h={})=>{const x=await fe
 const ok=t=>console.log('✔',t),R=persona(),ANA=persona(),BON=persona();let r;
 for(const x of['leads','inicio','metricas/30','ajustes','equipo','empresas','whatsapp'])assert.equal((await persona()(x)).s,401);ok('sin sesión no se ve nada');
 assert.equal((await fetch(B+'/')).status,200);assert.equal((await fetch(B+'/src/index.js')).status,404);assert.match((await fetch(B+'/')).headers.get('content-security-policy'),/frame-ancestors 'none'/);ok('el código del servidor no se descarga');
-assert.equal((await R('entrar','POST',{correo:'admin@nexcra.local',clave:CLAVE},{Origin:'https://otra.com'})).s,403);assert.equal((await R('entrar','POST',{correo:'admin@nexcra.local',clave:'mala'})).s,401);assert.equal((await R('entrar','POST',{correo:'nadie@x.com',clave:'mala'})).s,401);
-r=await R('entrar','POST',{correo:'Admin@nexcra.local ',clave:CLAVE});assert.equal(r.s,200);assert.match(r.sc,/^__Host-.*HttpOnly; Secure; SameSite=Lax/);ok('entra solo con la clave correcta y desde nuestra página');
+assert.equal((await R('entrar','POST',{correo:'admin@necrex.local',clave:CLAVE},{Origin:'https://otra.com'})).s,403);assert.equal((await R('entrar','POST',{correo:'admin@necrex.local',clave:'mala'})).s,401);assert.equal((await R('entrar','POST',{correo:'nadie@x.com',clave:'mala'})).s,401);
+r=await R('entrar','POST',{correo:'Admin@necrex.local ',clave:CLAVE});assert.equal(r.s,200);assert.match(r.sc,/^__Host-.*HttpOnly; Secure; SameSite=Lax/);ok('entra solo con la clave correcta y desde nuestra página');
 r=await R('sesion');assert.deepEqual([r.j.yo.rol,r.j.yo.plataforma,r.j.empresa.nombre],['admin',true,'Fly & Explore']);
 r=await R('ajustes');assert.ok(r.j.etapas.some(e=>e.nombre==='Cotizada'));
 r=await R('leads','POST',{persona:{nombre:'Karla <b>Mejía',telefono:'9999-0000'},valor:500});assert.equal(r.s,200);const lead=r.j.lead.id;ok('guarda un lead');
