@@ -62,6 +62,8 @@ Los datos pertenecen a la cuenta de Cloudflare y al proyecto, no al dominio. Al 
 
 ## Conectar WhatsApp
 
+Meta solo entrega mensajes reales si la aplicación está publicada (Live). Para publicarla pide un icono y una política de privacidad: `https://TU-DOMINIO/privacidad`, y para el borrado de datos `https://TU-DOMINIO/privacidad#borrar`.
+
 En la aplicación de Meta, configura el webhook `https://TU-DOMINIO/webhooks/whatsapp` y activa `messages` y `smb_message_echoes`. Luego, en Ajustes de Nex CLOSER, pega el identificador del número, el de la cuenta y la clave permanente.
 
 ## Lo que todavía no hace
