@@ -1,6 +1,8 @@
 # NECREX
 
 - [`nex-closer/`](nex-closer/README.md): Nex CLOSER, el CRM de ventas con WhatsApp.
+- [`web/`](web/README.md): la web de NECREX.
+- [`growth-panel/`](growth-panel/README.md): login y panel de NECREX GROWTH (prototipo). Se ve en `/growth/` de la web.
 - `crm/`: primer prototipo para Fly & Explore, solo en el navegador. Queda como referencia.
 
 ## Prototipo `crm/`
