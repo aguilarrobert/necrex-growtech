@@ -1,0 +1,39 @@
+{
+ "iconos": {
+  "home": "M4 11 12 4l8 7v9H4zM10 20v-6h4v6",
+  "emp": "M4 20V4h10v16M14 9h6v11H4M8 8h2M8 12h2M8 16h2",
+  "cal": "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4",
+  "new": "M12 4v16M4 12h16",
+  "top": "M4 20V12h4v8M10 20V5h4v15M16 20V9h4v11",
+  "met": "M4 4v16h16M7 15l4-5 3 3 5-7",
+  "man": "M5 4h14v16H5zM9 4v16M12 9h4M12 13h4",
+  "red": "M9 7H4v10h5M15 7h5v10h-5M8 12h8",
+  "cli": "M8 4h8v7H8zM4 20v-5h16v5",
+  "ok": "M4 12l5 6L20 6",
+  "inf": "M6 3h9l4 4v14H6zM9 11h7M9 15h7",
+  "usr": "M9 4h6v6H9zM4 20v-6h16v6",
+  "clip": "M4 14v6h16v-6M12 15V4M7 9l5-5 5 5",
+  "post": "M4 4h16v16H4zM4 16l5-5 4 4 3-3 4 4",
+  "car": "M4 5h11v14H4zM18 7v10M21 9v6",
+  "reel": "M4 4h16v16H4zM10 9v6l5-3z",
+  "his": "M7 3h10v18H7z",
+  "warn": "M12 4 21 20H3zM12 10v4M12 17v.5",
+  "msg": "M4 5h16v11H11l-5 4v-4H4z",
+  "up": "M12 19V5M6 11l6-6 6 6",
+  "srch": "M5 5h10v10H5zM15 15l5 5",
+  "mus": "M9 18V5h10v11M5 16h4v4H5zM15 14h4v4h-4z",
+  "txt": "M5 6V4h14v2M12 4v16M9 20h6",
+  "izq": "M15 5l-7 7 7 7",
+  "der": "M9 5l7 7-7 7",
+  "x": "M6 6l12 12M18 6L6 18",
+  "menu": "M4 7h16M4 12h16M4 17h16"
+ },
+ "escenas": {
+  "beach": "<rect width=\"400\" height=\"500\" fill=\"#8FD3E0\"></rect><circle cx=\"292\" cy=\"120\" r=\"46\" fill=\"#FF6B4A\"></circle><rect y=\"230\" width=\"400\" height=\"120\" fill=\"#0A4D5C\"></rect><path d=\"M0 270h140M210 255h120M80 305h200\" stroke=\"#8FD3E0\" stroke-width=\"5\"></path><path d=\"M0 350C120 315 260 390 400 340V500H0z\" fill=\"#F6E7CF\"></path><path d=\"M96 430C100 330 92 260 128 170\" stroke=\"#5A3A28\" stroke-width=\"14\" fill=\"none\"></path><path d=\"M128 172C90 130 50 136 28 168 66 160 96 168 128 172zM128 172C100 104 70 92 38 96 80 116 100 136 128 172zM128 172C150 108 190 96 222 108 176 120 156 142 128 172zM128 172C174 146 212 158 228 194 190 174 160 170 128 172z\" fill=\"#12805C\"></path>",
+  "reef": "<rect width=\"400\" height=\"500\" fill=\"#0A4D5C\"></rect><rect width=\"400\" height=\"150\" fill=\"#8FD3E0\"></rect><path d=\"M120 150h170l-26 40H150z\" fill=\"#F6E7CF\"></path><path d=\"M205 150V50l70 86h-70z\" fill=\"#FF6B4A\"></path><path d=\"M0 500V420l40-60 34 60 30-90 40 100 44-50 30 50 44-80 38 70 50-60 50 90v50z\" fill=\"#FF6B4A\"></path><path d=\"M230 290l44-22v44zM230 290c-20-26-60-26-84 0 24 26 64 26 84 0zM330 250l30-15v30zM330 250c-14-18-42-18-58 0 16 18 44 18 58 0z\" fill=\"#F6E7CF\"></path>",
+  "ruins": "<rect width=\"400\" height=\"500\" fill=\"#F6E7CF\"></rect><circle cx=\"84\" cy=\"100\" r=\"42\" fill=\"#FF6B4A\"></circle><path d=\"M0 300C60 210 110 250 150 200s110-20 160 10 60 10 90 40v250H0z\" fill=\"#12805C\"></path><path d=\"M60 420v-44h34v-44h34v-44h34v-44h30v-40h90v40h30v44h34v44h34v44h10v44z\" fill=\"#C9B48E\"></path><path d=\"M200 420V244h72v176z\" fill=\"#A58F68\"></path><path d=\"M200 266h72M200 288h72M200 310h72M200 332h72M200 354h72M200 376h72M200 398h72\" stroke=\"#F6E7CF\" stroke-width=\"5\"></path><rect x=\"222\" y=\"214\" width=\"28\" height=\"30\" fill=\"#0A4D5C\"></rect><rect y=\"420\" width=\"400\" height=\"80\" fill=\"#0A4D5C\"></rect>",
+  "mount": "<rect width=\"400\" height=\"500\" fill=\"#FFD9A0\"></rect><circle cx=\"200\" cy=\"170\" r=\"62\" fill=\"#FF6B4A\"></circle><path d=\"M0 330 110 170l70 90 90-140 130 210v170H0z\" fill=\"#0A4D5C\"></path><path d=\"M0 400 90 300l80 70 90-90 140 120v100H0z\" fill=\"#12805C\"></path><path d=\"M196 370c30 40-30 60 0 130h60c-40-60 10-90-20-130z\" fill=\"#8FD3E0\"></path>",
+  "lake": "<rect width=\"400\" height=\"500\" fill=\"#FF6B4A\"></rect><circle cx=\"200\" cy=\"230\" r=\"70\" fill=\"#F6E7CF\"></circle><path d=\"M0 240 90 150l70 80 60-50 80 60 100-90v120H0z\" fill=\"#0A4D5C\"></path><rect y=\"270\" width=\"400\" height=\"230\" fill=\"#0E6A7C\"></rect><path d=\"M150 300h100M130 330h140M160 360h80M176 390h50\" stroke=\"#F6E7CF\" stroke-width=\"8\"></path><path d=\"M60 420h130l-22 30H82z\" fill=\"#F6E7CF\"></path><path d=\"M118 420v-54\" stroke=\"#F6E7CF\" stroke-width=\"8\"></path>",
+  "plane": "<rect width=\"400\" height=\"500\" fill=\"#0A4D5C\"></rect><rect x=\"70\" y=\"50\" width=\"260\" height=\"380\" rx=\"120\" fill=\"#8FD3E0\"></rect><path d=\"M70 330c60-40 100 10 150-20s80 0 110-20v20a120 120 0 0 1-120 120h-20A120 120 0 0 1 70 330z\" fill=\"#F6E7CF\"></path><path d=\"M330 220 130 300l200-24z\" fill=\"#FF6B4A\"></path>"
+ }
+}

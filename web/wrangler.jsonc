@@ -1,0 +1,9 @@
+{
+  // Vista previa pública de NECREX. Proyecto aparte de Nex CLOSER.
+  "name": "necrex",
+  "compatibility_date": "2026-12-01",
+  // Responde los videos por partes, como los pide Safari
+  "main": "src/index.js",
+  // Solo lo que está en "public" se puede ver desde internet
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/img/*.mp4"] }
+}

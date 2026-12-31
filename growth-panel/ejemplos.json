@@ -1,0 +1,224 @@
+{
+ "piezas": {
+  "ej-01": {
+   "empresa": "fly",
+   "tipo": "Historia",
+   "titulo": "Encuesta: ¿playa o montaña?",
+   "fecha": "2027-01-02",
+   "hora": "10:00",
+   "redes": [
+    "ig",
+    "fb",
+    "wa"
+   ],
+   "escena": "mount",
+   "estado": "programada",
+   "texto": "Encuesta con dos opciones.",
+   "media": [],
+   "autor": "Ejemplo",
+   "ejemplo": true,
+   "creado": 0
+  },
+  "ej-02": {
+   "empresa": "fly",
+   "tipo": "Reel",
+   "titulo": "3 lugares para empezar el año",
+   "fecha": "2027-01-04",
+   "hora": "18:00",
+   "redes": [
+    "ig",
+    "fb",
+    "tt"
+   ],
+   "escena": "plane",
+   "estado": "programada",
+   "texto": "Tres salidas para arrancar enero con otra vista. ¿Cuál eliges?",
+   "media": [],
+   "autor": "Ejemplo",
+   "ejemplo": true,
+   "creado": 0
+  },
+  "ej-03": {
+   "empresa": "fly",
+   "tipo": "Carrusel",
+   "titulo": "Roatán en 3 días",
+   "fecha": "2027-01-06",
+   "hora": "12:00",
+   "redes": [
+    "ig",
+    "fb"
+   ],
+   "escena": "reef",
+   "estado": "programada",
+   "texto": "Roatán en 3 días, sin complicarte. Escríbenos por WhatsApp y te enviamos las fechas.",
+   "media": [],
+   "autor": "Ejemplo",
+   "ejemplo": true,
+   "creado": 0
+  },
+  "ej-04": {
+   "empresa": "necrex",
+   "tipo": "Post",
+   "titulo": "Qué hace NECREX GROWTH",
+   "fecha": "2027-01-07",
+   "hora": "09:00",
+   "redes": [
+    "ig",
+    "fb"
+   ],
+   "escena": "",
+   "estado": "borrador",
+   "texto": "Borrador de ejemplo para la marca.",
+   "media": [],
+   "autor": "Ejemplo",
+   "ejemplo": true,
+   "creado": 0
+  },
+  "ej-05": {
+   "empresa": "fly",
+   "tipo": "Post",
+   "titulo": "Salidas de enero",
+   "fecha": "2027-01-08",
+   "hora": "09:00",
+   "redes": [
+    "ig",
+    "fb"
+   ],
+   "escena": "beach",
+   "estado": "programada",
+   "texto": "Estas son las salidas de enero.",
+   "media": [],
+   "autor": "Ejemplo",
+   "ejemplo": true,
+   "creado": 0
+  },
+  "ej-06": {
+   "empresa": "bongo",
+   "tipo": "Post",
+   "titulo": "Producto de la semana",
+   "fecha": "2027-01-11",
+   "hora": "11:00",
+   "redes": [
+    "ig",
+    "fb"
+   ],
+   "escena": "",
+   "estado": "borrador",
+   "texto": "Borrador de ejemplo.",
+   "media": [],
+   "autor": "Ejemplo",
+   "ejemplo": true,
+   "creado": 0
+  },
+  "ej-07": {
+   "empresa": "fly",
+   "tipo": "Reel",
+   "titulo": "Copán en un día",
+   "fecha": "2027-01-13",
+   "hora": "19:30",
+   "redes": [
+    "ig",
+    "fb",
+    "tt"
+   ],
+   "escena": "ruins",
+   "estado": "programada",
+   "texto": "Sales temprano, vuelves el mismo día. Escríbenos por WhatsApp.",
+   "media": [],
+   "autor": "Ejemplo",
+   "ejemplo": true,
+   "creado": 0
+  },
+  "ej-08": {
+   "empresa": "fly",
+   "tipo": "Historia",
+   "titulo": "Preguntas frecuentes",
+   "fecha": "2027-01-16",
+   "hora": "10:00",
+   "redes": [
+    "ig",
+    "fb",
+    "wa"
+   ],
+   "escena": "beach",
+   "estado": "programada",
+   "texto": "Responder tres dudas.",
+   "media": [],
+   "autor": "Ejemplo",
+   "ejemplo": true,
+   "creado": 0
+  },
+  "ej-09": {
+   "empresa": "fly",
+   "tipo": "Carrusel",
+   "titulo": "Qué llevar a Pico Bonito",
+   "fecha": "2027-01-18",
+   "hora": "12:00",
+   "redes": [
+    "ig",
+    "fb"
+   ],
+   "escena": "mount",
+   "estado": "borrador",
+   "texto": "Lista de lo que hay que llevar.",
+   "media": [],
+   "autor": "Ejemplo",
+   "ejemplo": true,
+   "creado": 0
+  },
+  "ej-10": {
+   "empresa": "fly",
+   "tipo": "Reel",
+   "titulo": "Amanecer en Yojoa",
+   "fecha": "2027-01-22",
+   "hora": "18:00",
+   "redes": [
+    "ig",
+    "fb",
+    "tt"
+   ],
+   "escena": "lake",
+   "estado": "borrador",
+   "texto": "Un amanecer que vale la madrugada.",
+   "media": [],
+   "autor": "Ejemplo",
+   "ejemplo": true,
+   "creado": 0
+  },
+  "ej-11": {
+   "empresa": "fly",
+   "tipo": "Carrusel",
+   "titulo": "Semana Santa: reserva antes",
+   "fecha": "2027-01-26",
+   "hora": "12:00",
+   "redes": [
+    "ig",
+    "fb"
+   ],
+   "escena": "reef",
+   "estado": "borrador",
+   "texto": "Por qué conviene reservar desde enero.",
+   "media": [],
+   "autor": "Ejemplo",
+   "ejemplo": true,
+   "creado": 0
+  }
+ },
+ "empresas": {
+  "necrex": {
+   "nombre": "NECREX",
+   "que": "Marketing y tecnología para empresas",
+   "tel": "+504 3148-9378",
+   "orden": 1
+  },
+  "fly": {
+   "nombre": "Fly & Explore",
+   "que": "Agencia de viajes",
+   "orden": 2
+  },
+  "bongo": {
+   "nombre": "Bongo",
+   "orden": 3
+  }
+ }
+}
